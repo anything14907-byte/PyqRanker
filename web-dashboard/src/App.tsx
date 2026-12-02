@@ -31,6 +31,7 @@ import { SearchIndexItem } from './utils/searchService';
 import { CommandSubHeader } from './components/CommandSubHeader';
 import { InstallAppModal } from './components/InstallAppModal';
 import { OpenBookBinder } from './components/OpenBookBinder';
+import { getBookClothColor } from './utils/bookColors';
 import { syncExamPdfMetadata } from './utils/pdfStorageService';
 import { soundEngine } from './utils/soundEngine';
 import confetti from 'canvas-confetti';
@@ -146,6 +147,36 @@ function DashboardContent() {
   const [isAddSubjectOpen, setIsAddSubjectOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState<SubjectMeta | null>(null);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [bookReveal, setBookReveal] = useState<{
+    key: number;
+    name: string;
+    code?: string;
+    hex: string;
+    spineHex: string;
+    foilColor: string;
+  } | null>(null);
+  const revealTimeoutRef = useRef<number | null>(null);
+
+  const triggerBookReveal = useCallback((subjectId: string) => {
+    const targetSub = subjects.find(s => s.id === subjectId);
+    if (!targetSub) return;
+    const cloth = getBookClothColor(targetSub.accentColor);
+    if (revealTimeoutRef.current) {
+      window.clearTimeout(revealTimeoutRef.current);
+    }
+    setBookReveal({
+      key: Date.now(),
+      name: targetSub.name,
+      code: targetSub.code,
+      hex: cloth.hex,
+      spineHex: cloth.spineHex,
+      foilColor: cloth.foilColor
+    });
+    revealTimeoutRef.current = window.setTimeout(() => {
+      setBookReveal(null);
+      revealTimeoutRef.current = null;
+    }, 340);
+  }, [subjects]);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showSyncSuccessBanner, setShowSyncSuccessBanner] = useState(false);
@@ -942,6 +973,7 @@ function DashboardContent() {
             pdfs={pdfs}
             onToggleTopicCompleted={handleToggleTopicCompleted}
             onSelectSubject={(id, unitId) => {
+              triggerBookReveal(id);
               handleSelectSubject(id, unitId);
               setCurrentView('syllabus');
             }}
@@ -957,41 +989,43 @@ function DashboardContent() {
         {/* VIEW 2 & 9: OPEN BOOK BINDER (Widescreen 2-Page Spread with Chapters & Attachments) */}
         {(currentView === 'syllabus' || currentView === 'workspace') && (
           activeSubject ? (
-            <OpenBookBinder
-              subject={activeSubject}
-              initialUnitId={activeUnitId}
-              initialPdfId={activePdfIdForReader}
-              topics={topics}
-              questions={questions}
-              videos={videos}
-              pdfs={pdfs}
-              onSelectUnit={(unitId) => handleSelectSubject(activeSubject.id, unitId)}
-              onToggleTopicCompleted={handleToggleTopicCompleted}
-              onSetTopicMastery={handleSetTopicMastery}
-              onAddTopic={handleAddTopic}
-              onAddTopics={handleAddTopics}
-              onDeleteTopic={handleDeleteTopic}
-              onUpdateTopicTitle={handleUpdateTopicTitle}
-              onReorderTopics={handleReorderTopics}
-              onAddUnit={handleAddUnit}
-              onRenameUnit={handleRenameUnit}
-              onDeleteUnit={handleDeleteUnit}
-              onAddVideo={handleAddVideo}
-              onToggleVideoWatched={handleToggleVideoWatched}
-              onDeleteVideo={handleDeleteVideo}
-              onAddPdf={handleAddPdf}
-              onUpdatePdf={handleUpdatePdf}
-              onDeletePdf={handleDeletePdf}
-              onAddQuestion={handleAddQuestion}
-              onToggleQuestionMastered={handleToggleMastered}
-              onSaveQuestionAnswer={handleSaveAnswer}
-              onAddFlashcard={handleAddFlashcard}
-              onBackToShelf={() => {
-                setActivePdfIdForReader(undefined);
-                handleSelectView('today');
-              }}
-              onShowToast={showToast}
-            />
+            <div key={bookReveal ? `reveal-${activeSubject.id}-${bookReveal.key}` : `spread-${activeSubject.id}`} className={bookReveal ? 'animate-spread-unfold' : undefined}>
+              <OpenBookBinder
+                subject={activeSubject}
+                initialUnitId={activeUnitId}
+                initialPdfId={activePdfIdForReader}
+                topics={topics}
+                questions={questions}
+                videos={videos}
+                pdfs={pdfs}
+                onSelectUnit={(unitId) => handleSelectSubject(activeSubject.id, unitId)}
+                onToggleTopicCompleted={handleToggleTopicCompleted}
+                onSetTopicMastery={handleSetTopicMastery}
+                onAddTopic={handleAddTopic}
+                onAddTopics={handleAddTopics}
+                onDeleteTopic={handleDeleteTopic}
+                onUpdateTopicTitle={handleUpdateTopicTitle}
+                onReorderTopics={handleReorderTopics}
+                onAddUnit={handleAddUnit}
+                onRenameUnit={handleRenameUnit}
+                onDeleteUnit={handleDeleteUnit}
+                onAddVideo={handleAddVideo}
+                onToggleVideoWatched={handleToggleVideoWatched}
+                onDeleteVideo={handleDeleteVideo}
+                onAddPdf={handleAddPdf}
+                onUpdatePdf={handleUpdatePdf}
+                onDeletePdf={handleDeletePdf}
+                onAddQuestion={handleAddQuestion}
+                onToggleQuestionMastered={handleToggleMastered}
+                onSaveQuestionAnswer={handleSaveAnswer}
+                onAddFlashcard={handleAddFlashcard}
+                onBackToShelf={() => {
+                  setActivePdfIdForReader(undefined);
+                  handleSelectView('today');
+                }}
+                onShowToast={showToast}
+              />
+            </div>
           ) : (
             <SyllabusTrackerView
               subjects={subjects}
@@ -1107,6 +1141,82 @@ function DashboardContent() {
         )}
 
 
+
+        {/* ARCHITECTURAL SPLIT-COVER REVEAL OVERLAY (320ms GPU-composited) */}
+        {bookReveal && (
+          <div
+            key={bookReveal.key}
+            aria-hidden="true"
+            className="fixed inset-0 z-[80] pointer-events-none overflow-hidden flex"
+          >
+            {/* Left Half Cover Sliding Left */}
+            <div
+              className="w-1/2 h-full relative animate-split-cover-left flex items-center justify-end pr-6 border-r"
+              style={{
+                backgroundColor: bookReveal.hex,
+                borderColor: `${bookReveal.foilColor}55`,
+                backgroundImage:
+                  'radial-gradient(circle at 25% 30%, rgba(255,255,255,0.12) 0%, transparent 65%), linear-gradient(90deg, rgba(0,0,0,0.32) 0%, transparent 18%, rgba(0,0,0,0.22) 100%)'
+              }}
+            >
+              <div
+                className="w-4 h-full absolute left-0 top-0 bottom-0"
+                style={{ backgroundColor: bookReveal.spineHex }}
+              />
+              <div
+                className="p-6 rounded-l-2xl border-y border-l max-w-xs text-right"
+                style={{ borderColor: `${bookReveal.foilColor}44` }}
+              >
+                {bookReveal.code && (
+                  <div
+                    className="text-xs font-mono font-black tracking-widest uppercase mb-1"
+                    style={{ color: bookReveal.foilColor }}
+                  >
+                    {bookReveal.code}
+                  </div>
+                )}
+                <div className="text-xl sm:text-2xl font-display font-bold text-[#FAFAFA] line-clamp-2">
+                  {bookReveal.name}
+                </div>
+              </div>
+            </div>
+
+            {/* Right Half Cover Sliding Right */}
+            <div
+              className="w-1/2 h-full relative animate-split-cover-right flex items-center justify-start pl-6 border-l"
+              style={{
+                backgroundColor: bookReveal.hex,
+                borderColor: `${bookReveal.foilColor}55`,
+                backgroundImage:
+                  'radial-gradient(circle at 75% 30%, rgba(255,255,255,0.12) 0%, transparent 65%), linear-gradient(270deg, rgba(0,0,0,0.28) 0%, transparent 18%, rgba(0,0,0,0.2) 100%)'
+              }}
+            >
+              <div
+                className="p-6 rounded-r-2xl border-y border-r max-w-xs text-left"
+                style={{ borderColor: `${bookReveal.foilColor}44` }}
+              >
+                <div
+                  className="text-xs font-mono font-bold uppercase tracking-widest mb-1"
+                  style={{ color: bookReveal.foilColor }}
+                >
+                  Opening Volume
+                </div>
+                <div className="text-sm font-mono text-white/80">
+                  Index &amp; Chapter Spread
+                </div>
+              </div>
+            </div>
+
+            {/* Soft Center Spine Crease Shadow */}
+            <div
+              className="fixed top-0 bottom-0 left-1/2 w-10 animate-split-spine pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.5) 50%, transparent 100%)'
+              }}
+            />
+          </div>
+        )}
 
       </main>
 

@@ -9,10 +9,48 @@ const SOUND_MUTE_EVENT = 'studyos-sound-mute-changed';
 class StudioSoundEngine {
   private ctx: AudioContext | null = null;
   private noiseBuffer: AudioBuffer | null = null;
+  private silentBuffer: AudioBuffer | null = null;
   private muted: boolean = false;
+  private isWarmed: boolean = false;
 
   constructor() {
     this.muted = this.readMutedFromStorage();
+    this.attachGlobalWarmup();
+  }
+
+  /**
+   * Pre-warm Web Audio hardware on the very first user gesture (pointerdown / keydown)
+   * so subsequent button clicks & book opens trigger with zero hardware wake-up latency.
+   */
+  private attachGlobalWarmup(): void {
+    if (typeof window === 'undefined') return;
+    const warmAudio = () => {
+      if (this.isWarmed) return;
+      this.isWarmed = true;
+      try {
+        const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
+        if (!AudioCtx) return;
+        if (!this.ctx) {
+          this.ctx = new AudioCtx({ latencyHint: 'interactive' });
+        }
+        if (this.ctx.state === 'suspended' && !this.muted) {
+          this.ctx.resume().catch(() => {});
+        }
+        // Pre-bake pink noise buffer & play a silent 1-sample buffer to keep DAC warm
+        this.getNoiseBuffer(this.ctx);
+        if (!this.silentBuffer) {
+          this.silentBuffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+        }
+        const silentSrc = this.ctx.createBufferSource();
+        silentSrc.buffer = this.silentBuffer;
+        silentSrc.connect(this.ctx.destination);
+        silentSrc.start(this.ctx.currentTime);
+      } catch {
+        // ignore warmup errors
+      }
+    };
+    window.addEventListener('pointerdown', warmAudio, { once: true, passive: true });
+    window.addEventListener('keydown', warmAudio, { once: true, passive: true });
   }
 
   private readMutedFromStorage(): boolean {
@@ -82,7 +120,7 @@ class StudioSoundEngine {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return null;
       if (!this.ctx) {
-        this.ctx = new AudioCtx();
+        this.ctx = new AudioCtx({ latencyHint: 'interactive' });
       }
       if (this.ctx.state === 'suspended') {
         this.ctx.resume().catch(() => {});
@@ -124,7 +162,7 @@ class StudioSoundEngine {
   }
 
   /**
-   * 1. Book Open: Soft hardcover thump (85Hz sine decay) + crisp paper-fanning sweep (450Hz -> 1500Hz -> 600Hz over 300ms)
+   * 1. Book Open (140ms zero-lag): Warm low thud (90Hz -> 45Hz) + satin page-brush (bandpass 900Hz, 110ms)
    */
   public playBookOpen(): void {
     const ctx = this.getContext();
@@ -132,50 +170,49 @@ class StudioSoundEngine {
     try {
       const now = ctx.currentTime;
 
-      // Layer 1: Warm hardcover desk lift / spine thud
+      // Layer 1: Warm low thud (90Hz -> 45Hz)
       const osc = ctx.createOscillator();
       const thudGain = ctx.createGain();
       osc.type = 'sine';
-      osc.frequency.setValueAtTime(85, now);
-      osc.frequency.exponentialRampToValueAtTime(38, now + 0.14);
+      osc.frequency.setValueAtTime(90, now);
+      osc.frequency.exponentialRampToValueAtTime(45, now + 0.095);
 
       thudGain.gain.setValueAtTime(0.001, now);
-      thudGain.gain.linearRampToValueAtTime(0.22, now + 0.012);
-      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.17);
+      thudGain.gain.linearRampToValueAtTime(0.24, now + 0.008);
+      thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.11);
 
       osc.connect(thudGain);
       thudGain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.18);
+      osc.stop(now + 0.12);
 
-      // Layer 2: Crisp paper-fanning sweep (bandpass pink noise gliding 450Hz -> 1500Hz -> 600Hz over 300ms)
+      // Layer 2: Subtle satin page-brush (bandpass 900Hz, 110ms, starts at now with zero delay)
       const noise = ctx.createBufferSource();
       noise.buffer = this.getNoiseBuffer(ctx);
 
       const bandpass = ctx.createBiquadFilter();
       bandpass.type = 'bandpass';
-      bandpass.Q.setValueAtTime(1.4, now);
-      bandpass.frequency.setValueAtTime(450, now + 0.03);
-      bandpass.frequency.exponentialRampToValueAtTime(1500, now + 0.16);
-      bandpass.frequency.exponentialRampToValueAtTime(600, now + 0.33);
+      bandpass.Q.setValueAtTime(1.2, now);
+      bandpass.frequency.setValueAtTime(900, now);
+      bandpass.frequency.exponentialRampToValueAtTime(1250, now + 0.06);
+      bandpass.frequency.exponentialRampToValueAtTime(750, now + 0.13);
 
       const paperGain = ctx.createGain();
       paperGain.gain.setValueAtTime(0.001, now);
-      paperGain.gain.setValueAtTime(0.001, now + 0.03);
-      paperGain.gain.linearRampToValueAtTime(0.22, now + 0.12);
-      paperGain.gain.exponentialRampToValueAtTime(0.001, now + 0.35);
+      paperGain.gain.linearRampToValueAtTime(0.21, now + 0.025);
+      paperGain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
 
       noise.connect(bandpass);
       bandpass.connect(paperGain);
       paperGain.connect(ctx.destination);
-      noise.start(now + 0.02, 0.05, 0.36);
+      noise.start(now, 0.08, 0.14);
     } catch {
       // ignore audio context errors
     }
   }
 
   /**
-   * 2. Page Flip: Crisp, airy paper-turn rustle (160ms high-pass filtered noise burst)
+   * 2. Page / Chapter Turn (95ms): Crisp paper-flick impulse
    */
   public playPageFlip(): void {
     const ctx = this.getContext();
@@ -187,32 +224,32 @@ class StudioSoundEngine {
 
       const highpass = ctx.createBiquadFilter();
       highpass.type = 'highpass';
-      highpass.frequency.setValueAtTime(950, now);
+      highpass.frequency.setValueAtTime(1100, now);
 
       const bandpass = ctx.createBiquadFilter();
       bandpass.type = 'bandpass';
-      bandpass.Q.setValueAtTime(0.9, now);
+      bandpass.Q.setValueAtTime(1.0, now);
       bandpass.frequency.setValueAtTime(1600, now);
-      bandpass.frequency.exponentialRampToValueAtTime(2800, now + 0.07);
-      bandpass.frequency.exponentialRampToValueAtTime(1100, now + 0.16);
+      bandpass.frequency.exponentialRampToValueAtTime(2600, now + 0.035);
+      bandpass.frequency.exponentialRampToValueAtTime(1150, now + 0.095);
 
       const gain = ctx.createGain();
       gain.gain.setValueAtTime(0.001, now);
-      gain.gain.linearRampToValueAtTime(0.18, now + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      gain.gain.linearRampToValueAtTime(0.20, now + 0.01);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.095);
 
       noise.connect(highpass);
       highpass.connect(bandpass);
       bandpass.connect(gain);
       gain.connect(ctx.destination);
-      noise.start(now, Math.random() * 0.4, 0.18);
+      noise.start(now, Math.random() * 0.4, 0.10);
     } catch {
       // ignore
     }
   }
 
   /**
-   * 3. Switch Click: Tactile mechanical studio lamp switch click (18ms crisp impulse)
+   * 3. Button / Switch Click (14ms): Immediate mechanical micro-click
    */
   public playSwitchClick(): void {
     const ctx = this.getContext();
@@ -220,35 +257,33 @@ class StudioSoundEngine {
     try {
       const now = ctx.currentTime;
 
-      // Short mechanical transient
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'triangle';
       osc.frequency.setValueAtTime(1650, now);
-      osc.frequency.exponentialRampToValueAtTime(340, now + 0.018);
+      osc.frequency.exponentialRampToValueAtTime(360, now + 0.014);
 
-      gain.gain.setValueAtTime(0.16, now);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.019);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.014);
 
       osc.connect(gain);
       gain.connect(ctx.destination);
       osc.start(now);
-      osc.stop(now + 0.022);
+      osc.stop(now + 0.015);
 
-      // Tiny crisp snap
       const snap = ctx.createBufferSource();
       snap.buffer = this.getNoiseBuffer(ctx);
       const hp = ctx.createBiquadFilter();
       hp.type = 'highpass';
       hp.frequency.setValueAtTime(2400, now);
       const snapGain = ctx.createGain();
-      snapGain.gain.setValueAtTime(0.08, now);
-      snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.012);
+      snapGain.gain.setValueAtTime(0.09, now);
+      snapGain.gain.exponentialRampToValueAtTime(0.001, now + 0.01);
 
       snap.connect(hp);
       hp.connect(snapGain);
       snapGain.connect(ctx.destination);
-      snap.start(now, 0.2, 0.016);
+      snap.start(now, 0.2, 0.012);
     } catch {
       // ignore
     }

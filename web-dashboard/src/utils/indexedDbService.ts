@@ -2,7 +2,7 @@ import { SubjectMeta, SubjectFile, FileCategory, SubjectNote, VideoResource, Hub
 import { storageService, DEFAULT_SUBJECTS } from './storageService';
 
 const DB_NAME = 'PyqRankerHubDB';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 let dbInstance: IDBDatabase | null = null;
 
@@ -52,6 +52,11 @@ function openDB(): Promise<IDBDatabase> {
         imgStore.createIndex('subjectId', 'subjectId', { unique: false });
         imgStore.createIndex('unitId', 'unitId', { unique: false });
         imgStore.createIndex('pyqId', 'pyqId', { unique: false });
+      }
+
+      // 7. PyqRanker Dedicated PDF Files Store (preserves legacy StudyOS_PDF_Blobs alongside)
+      if (!db.objectStoreNames.contains('PyqRanker_PDF_Files')) {
+        db.createObjectStore('PyqRanker_PDF_Files', { keyPath: 'id' });
       }
     };
 
@@ -942,55 +947,86 @@ export const indexedDbService = {
   },
 
   // ==========================================
-  // STUDYOS PDF BLOBS CRUD (Permanent Binary PDF Storage)
+  // PDF BINARY BLOB CRUD (PyqRanker_PDF_Files + Legacy StudyOS_PDF_Blobs)
   // ==========================================
   async savePdfBlob(id: string, payload: { blob?: Blob; arrayBuffer?: ArrayBuffer; dataUrl?: string; fileName?: string; extractedText?: string }): Promise<void> {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('StudyOS_PDF_Blobs', 'readwrite');
-      const store = tx.objectStore('StudyOS_PDF_Blobs');
+      const storeNames: string[] = [];
+      if (db.objectStoreNames.contains('PyqRanker_PDF_Files')) storeNames.push('PyqRanker_PDF_Files');
+      if (db.objectStoreNames.contains('StudyOS_PDF_Blobs')) storeNames.push('StudyOS_PDF_Blobs');
+      if (storeNames.length === 0) return resolve();
+
+      const tx = db.transaction(storeNames, 'readwrite');
       const record = {
         id,
         ...payload,
         updatedAt: Date.now()
       };
-      const req = store.put(record);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      for (const name of storeNames) {
+        tx.objectStore(name).put(record);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   },
 
   async getPdfBlob(id: string): Promise<{ id: string; blob?: Blob; arrayBuffer?: ArrayBuffer; dataUrl?: string; fileName?: string; extractedText?: string } | null> {
     const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('StudyOS_PDF_Blobs', 'readonly');
-      const store = tx.objectStore('StudyOS_PDF_Blobs');
-      const req = store.get(id);
-      req.onsuccess = () => resolve(req.result || null);
-      req.onerror = () => reject(req.error);
-    });
+    const readFromStore = (storeName: string) =>
+      new Promise<any>((resolve) => {
+        if (!db.objectStoreNames.contains(storeName)) return resolve(null);
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).get(id);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+
+    const primary = await readFromStore('PyqRanker_PDF_Files');
+    if (primary) return primary;
+    return await readFromStore('StudyOS_PDF_Blobs');
   },
 
   async deletePdfBlob(id: string): Promise<void> {
     const db = await openDB();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('StudyOS_PDF_Blobs', 'readwrite');
-      const store = tx.objectStore('StudyOS_PDF_Blobs');
-      const req = store.delete(id);
-      req.onsuccess = () => resolve();
-      req.onerror = () => reject(req.error);
+      const storeNames: string[] = [];
+      if (db.objectStoreNames.contains('PyqRanker_PDF_Files')) storeNames.push('PyqRanker_PDF_Files');
+      if (db.objectStoreNames.contains('StudyOS_PDF_Blobs')) storeNames.push('StudyOS_PDF_Blobs');
+      if (storeNames.length === 0) return resolve();
+
+      const tx = db.transaction(storeNames, 'readwrite');
+      for (const name of storeNames) {
+        tx.objectStore(name).delete(id);
+      }
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
     });
   },
 
   async getAllPdfBlobs(): Promise<any[]> {
     const db = await openDB();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('StudyOS_PDF_Blobs', 'readonly');
-      const store = tx.objectStore('StudyOS_PDF_Blobs');
-      const req = store.getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => reject(req.error);
-    });
+    const readAllFromStore = (storeName: string) =>
+      new Promise<any[]>((resolve) => {
+        if (!db.objectStoreNames.contains(storeName)) return resolve([]);
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+
+    const [primary, legacy] = await Promise.all([
+      readAllFromStore('PyqRanker_PDF_Files'),
+      readAllFromStore('StudyOS_PDF_Blobs')
+    ]);
+    const byId = new Map<string, any>();
+    for (const r of legacy) {
+      if (r?.id) byId.set(r.id, r);
+    }
+    for (const r of primary) {
+      if (r?.id) byId.set(r.id, r);
+    }
+    return Array.from(byId.values());
   },
 
   // -------------------------------------------------------------

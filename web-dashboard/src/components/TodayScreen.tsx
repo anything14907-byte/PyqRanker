@@ -319,10 +319,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             {onOpenAddSubject && (
               <button
                 type="button"
-                onClick={() => {
-                  soundEngine.playSwitchClick();
-                  onOpenAddSubject();
-                }}
+                onPointerDown={() => soundEngine.playSwitchClick()}
+                onClick={() => onOpenAddSubject()}
                 className="px-4 py-2 rounded-xl bg-[#2F2F2F] text-[#F5F5F5] dark:bg-[#FACC15] dark:text-[#121212] hover:opacity-95 font-sans font-bold text-xs flex items-center gap-1.5 transition-all active:scale-95 shadow-sm"
               >
                 <Plus className="w-4 h-4" />
@@ -332,10 +330,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
 
             <button
               type="button"
-              onClick={() => {
-                soundEngine.playSwitchClick();
-                onNavigateView('pdf');
-              }}
+              onPointerDown={() => soundEngine.playSwitchClick()}
+              onClick={() => onNavigateView('pdf')}
               className="px-3.5 py-2 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] bg-[#FAFAFA] dark:bg-[#22211E] hover:border-[#B45309] dark:hover:border-[#FACC15] text-[#2F2F2F] dark:text-[#E8E5DE] font-sans font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95"
             >
               <FileText className="w-3.5 h-3.5 text-[#15803D] dark:text-[#4ADE80]" />
@@ -449,10 +445,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
           {/* KPI 2 & 3 Row */}
           <div className="col-span-3 sm:col-span-2 xl:col-span-1 grid grid-cols-2 gap-3">
             <div
-              onClick={() => {
-                soundEngine.playSwitchClick();
-                onNavigateView('timer');
-              }}
+              onPointerDown={() => soundEngine.playSwitchClick()}
+              onClick={() => onNavigateView('timer')}
               className="rounded-2xl p-4 border cursor-pointer hover:border-[#B45309] dark:hover:border-[#FACC15] transition-all flex flex-col justify-between active:scale-95"
               style={{
                 backgroundColor: isLight ? '#FAFAFA' : '#1A1A1A',
@@ -472,10 +466,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             </div>
 
             <div
-              onClick={() => {
-                soundEngine.playSwitchClick();
-                onNavigateView('flashcards');
-              }}
+              onPointerDown={() => soundEngine.playSwitchClick()}
+              onClick={() => onNavigateView('flashcards')}
               className="rounded-2xl p-4 border cursor-pointer hover:border-[#15803D] dark:hover:border-[#4ADE80] transition-all flex flex-col justify-between active:scale-95"
               style={{
                 backgroundColor: isLight ? '#FAFAFA' : '#1A1A1A',
@@ -526,10 +518,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
             {priorityMissions.map(mission => (
               <div
                 key={mission.stepNumber}
-                onClick={() => {
-                  soundEngine.playBookOpen();
-                  onSelectSubject(mission.subjectId, mission.unitId);
-                }}
+                onPointerDown={() => soundEngine.playBookOpen()}
+                onClick={() => onSelectSubject(mission.subjectId, mission.unitId)}
                 className="p-4 rounded-2xl border cursor-pointer hover:-translate-y-0.5 hover:border-[#B45309] dark:hover:border-[#FACC15] transition-all flex flex-col justify-between gap-3 group bg-[#FAFAFA] dark:bg-[#22211E] border-[#D8D0BE] dark:border-[#2E2D29]"
               >
                 <div className="space-y-1.5">
@@ -583,10 +573,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
         {onOpenAddSubject && (
           <button
             type="button"
-            onClick={() => {
-              soundEngine.playSwitchClick();
-              onOpenAddSubject();
-            }}
+            onPointerDown={() => soundEngine.playSwitchClick()}
+            onClick={() => onOpenAddSubject()}
             className="px-3.5 py-1.5 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] bg-[#F4EFE2] dark:bg-[#1A1A1A] hover:border-[#B45309] dark:hover:border-[#FACC15] text-[#2F2F2F] dark:text-[#E8E5DE] font-bold text-xs flex items-center gap-1.5 transition-all shadow-xs active:scale-95"
           >
             <Plus className="w-4 h-4 text-[#B45309] dark:text-[#FACC15]" />
@@ -637,10 +625,8 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
           {onOpenAddSubject && (
             <button
               type="button"
-              onClick={() => {
-                soundEngine.playSwitchClick();
-                onOpenAddSubject();
-              }}
+              onPointerDown={() => soundEngine.playSwitchClick()}
+              onClick={() => onOpenAddSubject()}
               className="px-5 py-2.5 rounded-xl bg-[#2F2F2F] text-[#F5F5F5] dark:bg-[#FACC15] dark:text-[#121212] font-sans font-bold text-xs sm:text-sm hover:opacity-95 shadow-md transition-all active:scale-95 mt-1 flex items-center gap-2"
             >
               <Plus className="w-4 h-4" />

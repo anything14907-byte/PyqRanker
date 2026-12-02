@@ -64,7 +64,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   ];
 
   const handleTabClick = (view: ExtendedNavView) => {
-    soundEngine.playSwitchClick();
     onSelectView(view);
     setIsMoreOpen(false);
   };
@@ -92,6 +91,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
               {moreTabs.map(tab => (
                 <button
                   key={tab.id}
+                  onPointerDown={() => soundEngine.playSwitchClick()}
                   onClick={() => handleTabClick(tab.id)}
                   className={`p-3.5 rounded-2xl border text-left flex items-center justify-between gap-2 btn-tactile min-h-[44px] ${
                     currentView === tab.id
@@ -217,6 +217,7 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
           return (
             <button
               key={tab.id}
+              onPointerDown={() => soundEngine.playSwitchClick()}
               onClick={() => onSelectView(tab.id)}
               className={`flex flex-col items-center justify-center flex-1 py-1 transition-all min-h-[44px] ${
                 isActive 

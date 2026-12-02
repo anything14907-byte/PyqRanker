@@ -310,7 +310,8 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                 style={{ perspective: '1400px' }}
               >
                 <div 
-                  onClick={() => { soundEngine.playPageFlip(); setIsFlipped(!isFlipped); }}
+                  onPointerDown={() => soundEngine.playPageFlip()}
+                  onClick={() => setIsFlipped(!isFlipped)}
                   className="w-full min-h-[360px] sm:min-h-[420px] relative cursor-pointer select-none transition-transform duration-500 ease-out"
                   style={{
                     transformStyle: 'preserve-3d',
@@ -433,7 +434,8 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
               ) : (
                 <div className="text-center">
                   <button
-                    onClick={() => { soundEngine.playPageFlip(); setIsFlipped(true); }}
+                    onPointerDown={() => soundEngine.playPageFlip()}
+                    onClick={() => setIsFlipped(true)}
                     className="px-6 py-3 rounded-2xl bg-emerald-600 text-white text-xs font-bold btn-tactile shadow-sm inline-flex items-center gap-2"
                   >
                     <RotateCw className="w-4 h-4" />

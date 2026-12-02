@@ -38,7 +38,6 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
   onUpdateSubjectColor
 }) => {
   const [showColorPicker, setShowColorPicker] = useState(false);
-  const [isOpening, setIsOpening] = useState(false);
   const cloth = getBookClothColor(subject.accentColor);
 
   // Subject topics & mastery counts (strictly scoped to subject.id)
@@ -77,38 +76,23 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
     urgencyAccent = '#78736A';
   }
 
-  // Synchronized 3D Book Opening Choreography + Realistic Web Audio Foley
+  // Immediate zero-lag Book Open dispatch (Split-Cover Reveal runs smoothly in overlay)
   const handleBookClick = (unitId?: string) => {
-    if (isOpening) return;
-    setIsOpening(true);
-    soundEngine.playBookOpen();
-    setTimeout(() => {
-      onOpenBook(subject.id, unitId);
-      setIsOpening(false);
-    }, 440);
+    onOpenBook(subject.id, unitId);
   };
 
   return (
-    <div
-      className="relative group select-none w-full flex flex-col justify-end"
-      style={{ perspective: '1600px' }}
-    >
-      {/* 3D HARDCOVER BOOK BODY (Fixed Uniform 430px Height) */}
+    <div className="relative group select-none w-full flex flex-col justify-end">
+      {/* HARDCOVER BOOK BODY (Fixed Uniform 430px Height, Pure GPU lift on hover/press) */}
       <div
-        className={`relative w-full rounded-r-2xl rounded-l-md cursor-pointer flex transition-all duration-300 ease-out ${
-          isOpening
-            ? '-translate-y-[10px] scale-[1.03]'
-            : 'hover:-translate-y-2 hover:[transform:rotateY(-8deg)]'
-        }`}
+        className="relative w-full rounded-r-2xl rounded-l-md cursor-pointer flex transition-transform duration-200 ease-out hover:-translate-y-1.5 active:scale-[0.985]"
         style={{
-          transformStyle: 'preserve-3d',
           height: '430px',
           minHeight: '430px',
           maxHeight: '430px',
-          boxShadow: isOpening
-            ? '18px 30px 48px -10px rgba(0, 0, 0, 0.55), 4px 8px 14px rgba(0, 0, 0, 0.3)'
-            : '10px 20px 32px -10px rgba(0, 0, 0, 0.45), 2px 4px 8px rgba(0, 0, 0, 0.25)'
+          boxShadow: '10px 20px 32px -10px rgba(0, 0, 0, 0.45), 2px 4px 8px rgba(0, 0, 0, 0.25)'
         }}
+        onPointerDown={() => soundEngine.playBookOpen()}
         onClick={() => handleBookClick()}
       >
         {/* Tactile Embossed Spine & Hinge Groove */}
@@ -142,47 +126,22 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
           </span>
         </div>
 
-        {/* Cover Stage Wrapper holding Inner Cream Flyleaf + Hinged 3D Front Cover */}
-        <div className="flex-1 relative h-full" style={{ transformStyle: 'preserve-3d' }}>
-          {/* Inner Cream Flyleaf Revealed During 3D Cover Swing */}
-          <div
-            className="absolute inset-0 rounded-r-xl p-6 flex flex-col justify-between border-y border-r border-[#D8D0BE]"
-            style={{
-              backgroundColor: '#F4EFE2',
-              boxShadow: 'inset 8px 0 18px rgba(47,47,47,0.12)'
-            }}
-          >
-            <div className="text-[10px] font-mono font-bold uppercase tracking-widest text-[#B45309]">
-              {volumeBadge} • Opening Spread
-            </div>
-            <div className="space-y-1.5">
-              <div className="text-xl font-display font-bold text-[#2F2F2F] leading-tight">
-                {subject.name}
-              </div>
-              <div className="text-xs font-mono text-[#78736A]">
-                {units.length} Chapters • {totalTopics} Topics
-              </div>
-            </div>
-            <div className="h-[2px] w-16 bg-[#B45309]/40 rounded-full" />
-          </div>
-
-          {/* Hinged Front Hardcover Panel (Rotates -165deg in 3D on open) */}
+        {/* Book Front Cover Stage */}
+        <div className="flex-1 relative h-full">
+          {/* Tactile Hardcover Panel */}
           <div
             className="relative w-full h-full rounded-r-xl p-4 sm:p-5 flex flex-col justify-between z-20 border-y border-r border-white/10 overflow-hidden"
             style={{
               backgroundColor: cloth.hex,
               backgroundImage:
                 'radial-gradient(circle at 80% 20%, rgba(255,255,255,0.13) 0%, transparent 60%), linear-gradient(135deg, rgba(255,255,255,0.06) 0%, rgba(0,0,0,0.2) 100%)',
-              boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.22), inset -2px 0 4px rgba(0,0,0,0.32)',
-              transformOrigin: 'left center',
-              backfaceVisibility: 'hidden',
-              transition: 'transform 0.45s cubic-bezier(0.22, 1, 0.36, 1)',
-              transform: isOpening ? 'rotateY(-165deg)' : 'rotateY(0deg)'
+              boxShadow: 'inset 0 1px 1px rgba(255,255,255,0.22), inset -2px 0 4px rgba(0,0,0,0.32)'
             }}
           >
             {/* Color Swatch Picker */}
             {showColorPicker && (
               <div
+                onPointerDown={e => e.stopPropagation()}
                 onClick={e => e.stopPropagation()}
                 className="absolute top-14 left-4 right-4 z-40 p-2.5 rounded-xl bg-[#1A1A1A] border border-[#2E2D29] shadow-2xl flex flex-wrap gap-2 items-center justify-center animate-fade-in"
               >
@@ -190,6 +149,10 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
                   <button
                     key={c.id}
                     type="button"
+                    onPointerDown={e => {
+                      e.stopPropagation();
+                      soundEngine.playSwitchClick();
+                    }}
                     onClick={() => {
                       onUpdateSubjectColor(subject.id, c.hex);
                       setShowColorPicker(false);
@@ -224,9 +187,12 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
                 <div className="flex items-center gap-1">
                   <button
                     type="button"
-                    onClick={e => {
+                    onPointerDown={e => {
                       e.stopPropagation();
                       soundEngine.playSwitchClick();
+                    }}
+                    onClick={e => {
+                      e.stopPropagation();
                       setShowColorPicker(!showColorPicker);
                     }}
                     className="p-1.5 rounded-lg bg-black/25 hover:bg-black/45 text-white/80 hover:text-white transition-colors"
@@ -238,9 +204,12 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
                   {onEditSubject && (
                     <button
                       type="button"
-                      onClick={e => {
+                      onPointerDown={e => {
                         e.stopPropagation();
                         soundEngine.playSwitchClick();
+                      }}
+                      onClick={e => {
+                        e.stopPropagation();
                         onEditSubject(subject);
                       }}
                       className="p-1.5 rounded-lg bg-black/25 hover:bg-black/45 text-white/80 hover:text-white transition-colors"
@@ -272,9 +241,12 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
 
             {/* ZONE 2: 2-ROW RECESSED CHRONOMETER TIMER BAND (78px fixed, zero truncation) */}
             <div
-              onClick={e => {
+              onPointerDown={e => {
                 e.stopPropagation();
                 soundEngine.playSwitchClick();
+              }}
+              onClick={e => {
+                e.stopPropagation();
                 onEditExamDate(subject);
               }}
               className="w-full h-[78px] min-h-[78px] max-h-[78px] px-3 py-2 rounded-xl cursor-pointer transition-all duration-200 group/band hover:scale-[1.01] active:scale-[0.99] flex flex-col justify-between overflow-hidden"
@@ -371,6 +343,10 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
 
               <button
                 type="button"
+                onPointerDown={e => {
+                  e.stopPropagation();
+                  soundEngine.playBookOpen();
+                }}
                 onClick={e => {
                   e.stopPropagation();
                   handleBookClick();
@@ -378,7 +354,7 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
                 className="w-full h-[38px] rounded-xl bg-black/40 hover:bg-black/60 active:scale-95 text-[#FAFAFA] font-sans font-bold text-xs flex items-center justify-center gap-2 transition-all shadow-sm"
               >
                 <BookOpen className="w-4 h-4 text-[#FACC15]" />
-                <span>{isOpening ? 'Opening Volume...' : 'Open Book'}</span>
+                <span>Open Book</span>
                 <ChevronRight className="w-4 h-4 opacity-75 group-hover:translate-x-1 transition-transform" />
               </button>
             </div>
@@ -404,6 +380,10 @@ export const TactileSubjectBook: React.FC<TactileSubjectBookProps> = ({
             <button
               key={u.id}
               type="button"
+              onPointerDown={e => {
+                e.stopPropagation();
+                soundEngine.playBookOpen();
+              }}
               onClick={e => {
                 e.stopPropagation();
                 handleBookClick(u.id);

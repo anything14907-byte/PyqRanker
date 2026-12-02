@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { SubjectFile } from '../types';
+import { useTheme } from '../contexts/ThemeContext';
 import { soundEngine } from '../utils/soundEngine';
 import { 
   X, 
@@ -24,7 +25,10 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   onToggleImportant,
   onToggleDone
 }) => {
-  const [isOriginalPdfView, setIsOriginalPdfView] = useState(false);
+  const { themeMode } = useTheme();
+  const isLight = themeMode === 'liquid-light';
+  const [isThemeColorSwapOn, setIsThemeColorSwapOn] = useState(true);
+  const pdfVisualClass = !isLight && isThemeColorSwapOn ? 'pdf-night-swap' : 'pdf-day-normal';
 
   if (!file) return null;
 
@@ -72,21 +76,19 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2">
-          {/* Adaptive Dark / Original PDF Toggle Pill */}
+          {/* Theme Color Swap Toggle Pill */}
           <button
             type="button"
-            onClick={() => {
-              soundEngine.playSwitchClick();
-              setIsOriginalPdfView(prev => !prev);
-            }}
+            onPointerDown={() => soundEngine.playSwitchClick()}
+            onClick={() => setIsThemeColorSwapOn(prev => !prev)}
             className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all active:scale-95 ${
-              !isOriginalPdfView
+              isThemeColorSwapOn
                 ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent shadow-sm'
                 : 'bg-[#EAE4D5] dark:bg-[#22211E] border-[#D8D0BE] dark:border-[#2E2D29] text-[#2F2F2F] dark:text-[#E8E5DE]'
             }`}
-            title="Toggle Adaptive Dark PDF vs Original PDF"
+            title="Swap white PDF paper to black with white text in Night Mode (Light Mode remains untouched)"
           >
-            {!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}
+            🌓 Theme Color Swap: {isThemeColorSwapOn ? 'ON' : 'OFF'}
           </button>
           
           {/* Important */}
@@ -150,14 +152,16 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       </div>
 
       {/* Main PDF Embed Container */}
-      <div className="flex-1 w-full h-full p-2 sm:p-4 bg-[#F5F5F5] dark:bg-[#121212] flex items-center justify-center">
-        <iframe
-          src={file.dataUrl}
-          title={file.name}
-          className={`w-full h-full rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] shadow-2xl ${
-            isOriginalPdfView ? 'pdf-render-surface-original' : 'pdf-render-surface'
-          }`}
-        />
+      <div className={`flex-1 w-full h-full p-2 sm:p-4 flex items-center justify-center ${
+        !isLight && isThemeColorSwapOn ? 'bg-[#000000]' : 'bg-[#F5F5F5] dark:bg-[#121212]'
+      }`}>
+        <div className={`pdf-visual-frame w-full h-full rounded-xl overflow-hidden border border-[#D8D0BE] dark:border-[#2E2D29] shadow-2xl ${pdfVisualClass}`}>
+          <iframe
+            src={`${file.dataUrl}#toolbar=0&navpanes=0&view=FitH`}
+            title={file.name}
+            className="w-full h-full border-0"
+          />
+        </div>
       </div>
 
     </div>

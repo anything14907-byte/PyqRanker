@@ -376,12 +376,13 @@ export async function uploadAndProcessPdfFile(
   subjectId: SubjectId,
   unitId?: string,
   unitNumber?: number,
-  subjectName?: string
+  subjectName?: string,
+  existingPdfId?: string
 ): Promise<{
   pdfResource: PdfResource;
   predictedQuestions: PYQQuestion[];
 }> {
-  const pdfId = `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+  const pdfId = existingPdfId || `pdf-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
   const arrayBuffer = await fileToArrayBuffer(file);
   const dataUrl = arrayBufferToDataUrl(arrayBuffer);
 
@@ -395,8 +396,10 @@ export async function uploadAndProcessPdfFile(
     unitId ? `Unit ${unitNumber || unitId}` : undefined
   );
 
-  // Save raw binary into IndexedDB StudyOS_PDF_Blobs
+  // Save raw binary Blob & ArrayBuffer into IndexedDB (PyqRanker_PDF_Files + StudyOS_PDF_Blobs)
+  const pdfBlob = new Blob([arrayBuffer], { type: 'application/pdf' });
   await indexedDbService.savePdfBlob(pdfId, {
+    blob: pdfBlob,
     arrayBuffer,
     dataUrl,
     fileName: file.name,

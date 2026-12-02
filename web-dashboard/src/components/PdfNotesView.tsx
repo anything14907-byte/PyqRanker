@@ -4,6 +4,7 @@ import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { formatUnitDisplayName } from '../utils/storageService';
 import { indexedDbService } from '../utils/indexedDbService';
 import { soundEngine } from '../utils/soundEngine';
+import { useTheme } from '../contexts/ThemeContext';
 import { 
   analyzeExtractedNotes, 
   cleanExtractedText,
@@ -110,9 +111,12 @@ export const PdfNotesView: React.FC<PdfNotesViewProps> = ({
   // Selected headings for "Add headings as topics"
   const [selectedHeadings, setSelectedHeadings] = useState<Record<string, boolean>>({});
 
-  // Full Note Modal & Adaptive PDF mode
+  // Full Note Modal & Theme Color Swap PDF mode
+  const { themeMode } = useTheme();
+  const isLight = themeMode === 'liquid-light';
   const [viewingPdf, setViewingPdf] = useState<PdfResource | null>(null);
-  const [isOriginalPdfView, setIsOriginalPdfView] = useState<boolean>(false);
+  const [isThemeColorSwapOn, setIsThemeColorSwapOn] = useState<boolean>(true);
+  const pdfVisualClass = !isLight && isThemeColorSwapOn ? 'pdf-night-swap' : 'pdf-day-normal';
 
   // ==========================================
   // SMART ANALYSIS (AI) STATE & SETTINGS
@@ -790,17 +794,15 @@ export const PdfNotesView: React.FC<PdfNotesViewProps> = ({
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
-                    onClick={() => {
-                      soundEngine.playSwitchClick();
-                      setIsOriginalPdfView(prev => !prev);
-                    }}
+                    onPointerDown={() => soundEngine.playSwitchClick()}
+                    onClick={() => setIsThemeColorSwapOn(prev => !prev)}
                     className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition-all active:scale-95 ${
-                      !isOriginalPdfView
+                      isThemeColorSwapOn
                         ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent'
                         : 'bg-paper-cardElevated dark:bg-night-cardElevated border-paper-border dark:border-night-border'
                     }`}
                   >
-                    {!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}
+                    🌓 Theme Color Swap: {isThemeColorSwapOn ? 'ON' : 'OFF'}
                   </button>
                   <span className="text-[11px] font-mono font-bold text-paper-ink dark:text-night-text truncate max-w-[160px]">
                     {selectedFile?.name || 'Document Preview'}
@@ -809,15 +811,17 @@ export const PdfNotesView: React.FC<PdfNotesViewProps> = ({
               </div>
 
               {fileDataUrl ? (
-                <div className="w-full h-[520px] rounded-2xl overflow-hidden bg-[#F4EFE2] dark:bg-[#121212] border border-paper-border dark:border-night-border">
+                <div className={`w-full h-[520px] rounded-2xl overflow-hidden border border-paper-border dark:border-night-border ${
+                  !isLight && isThemeColorSwapOn ? 'bg-[#000000]' : 'bg-[#FFFFFF]'
+                }`}>
                   {selectedFile?.type === 'application/pdf' ? (
-                    <iframe
-                      src={fileDataUrl}
-                      title="PDF Document Preview"
-                      className={`w-full h-full border-none ${
-                        isOriginalPdfView ? 'pdf-render-surface-original' : 'pdf-render-surface'
-                      }`}
-                    />
+                    <div className={`pdf-visual-frame w-full h-full ${pdfVisualClass}`}>
+                      <iframe
+                        src={`${fileDataUrl}#toolbar=0&navpanes=0&view=FitH`}
+                        title="PDF Document Preview"
+                        className="w-full h-full border-none"
+                      />
+                    </div>
                   ) : (
                     <img
                       src={fileDataUrl}

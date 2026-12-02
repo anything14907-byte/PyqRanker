@@ -8,7 +8,6 @@ export const StudioLampSwitch: React.FC = () => {
   const isLight = themeMode === 'liquid-light';
 
   const handleToggle = () => {
-    soundEngine.playSwitchClick();
     setThemeMode(isLight ? 'liquid-dark' : 'liquid-light');
   };
 
@@ -30,6 +29,7 @@ export const StudioLampSwitch: React.FC = () => {
       {/* Tactile Machined Brass & Matte Onyx Studio Lamp Switch */}
       <button
         type="button"
+        onPointerDown={() => soundEngine.playSwitchClick()}
         onClick={handleToggle}
         className="relative px-3 py-1.5 rounded-xl border flex items-center gap-2 select-none transition-all duration-200 active:scale-95 shadow-sm group"
         style={{

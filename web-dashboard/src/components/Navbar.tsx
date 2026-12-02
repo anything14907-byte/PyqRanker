@@ -54,7 +54,6 @@ export const Navbar: React.FC<NavbarProps> = ({
   ];
 
   const handleNavClick = (view: MainNavView) => {
-    soundEngine.playSwitchClick();
     onSelectView(view);
   };
 
@@ -73,6 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({
 
         {/* LEFT: 2026 Editorial Studio Mark */}
         <div
+          onPointerDown={() => soundEngine.playSwitchClick()}
           onClick={() => handleNavClick('today')}
           className="flex items-center gap-2.5 cursor-pointer select-none group shrink-0"
           title="Study OS — 2026 Academic Studio"
@@ -109,6 +109,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 <button
                   key={item.id}
                   type="button"
+                  onPointerDown={() => soundEngine.playSwitchClick()}
                   onClick={() => handleNavClick(item.id)}
                   className={`px-3 py-1.5 rounded-xl text-xs font-sans font-bold flex items-center gap-1.5 transition-all duration-200 shrink-0 active:scale-95 whitespace-nowrap ${
                     isActive
@@ -132,10 +133,8 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Backup Pill */}
           <button
             type="button"
-            onClick={() => {
-              soundEngine.playSwitchClick();
-              onOpenBackup();
-            }}
+            onPointerDown={() => soundEngine.playSwitchClick()}
+            onClick={() => onOpenBackup()}
             className="px-3 py-1.5 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] bg-[#EAE4D5] dark:bg-[#1A1A1A] hover:border-[#B45309] dark:hover:border-[#FACC15] text-[#2F2F2F] dark:text-[#E8E5DE] text-xs font-mono font-bold transition-all flex items-center gap-1.5 active:scale-95 shadow-xs whitespace-nowrap"
             title="Import or Export Study OS JSON Backup"
           >
@@ -146,7 +145,10 @@ export const Navbar: React.FC<NavbarProps> = ({
           {/* Prominent Sound Mute / Unmute Pill */}
           <button
             type="button"
-            onClick={() => soundEngine.toggleMute()}
+            onPointerDown={() => soundEngine.toggleMute()}
+            onClick={(e) => {
+              if (e.detail === 0) soundEngine.toggleMute();
+            }}
             className={`px-3 py-1.5 rounded-xl border text-xs font-mono font-bold transition-all flex items-center gap-1.5 active:scale-95 shadow-xs whitespace-nowrap ${
               !isMuted
                 ? 'border-[#15803D]/40 dark:border-[#4ADE80]/40 bg-[#15803D]/10 dark:bg-[#4ADE80]/10 text-[#15803D] dark:text-[#4ADE80]'

@@ -176,9 +176,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   }, [initialUnitId, units]);
 
   const handleSelectUnit = (unitId: string) => {
-    if (unitId !== activeUnitId) {
-      soundEngine.playPageFlip();
-    }
     setActiveUnitId(unitId);
     onSelectUnit?.(unitId);
   };
@@ -192,8 +189,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   const [pdfPageNum, setPdfPageNum] = useState<number>(1);
   const [pdfTotalPages, setPdfTotalPages] = useState<number>(1);
   const [pdfScale, setPdfScale] = useState<number>(1.0);
-  const [pdfMode, setPdfMode] = useState<'canvas' | 'native' | 'text'>('canvas');
-  const [isOriginalPdfView, setIsOriginalPdfView] = useState<boolean>(false);
+  const [pdfMode, setPdfMode] = useState<'native' | 'canvas' | 'text'>('native');
+  const [isThemeColorSwapOn, setIsThemeColorSwapOn] = useState<boolean>(true);
   const [readerFontFamily, setReaderFontFamily] = useState<'sans' | 'serif' | 'mono'>('serif');
   const [readerFontSize, setReaderFontSize] = useState<number>(14);
   const [readerLineSpacing, setReaderLineSpacing] = useState<'compact' | 'normal' | 'relaxed'>('normal');
@@ -204,7 +201,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
   const readerFontClass = readerFontFamily === 'sans' ? 'font-sans' : readerFontFamily === 'mono' ? 'font-mono' : 'font-serif';
   const readerLineHeightVal = readerLineSpacing === 'compact' ? 1.45 : readerLineSpacing === 'relaxed' ? 2.0 : 1.72;
-  const pdfSurfaceClass = isOriginalPdfView ? 'pdf-render-surface-original' : 'pdf-render-surface';
+  const pdfVisualClass = !isLight && isThemeColorSwapOn ? 'pdf-night-swap' : 'pdf-day-normal';
 
   // Wide Split & Full Screen Controls
   const [isWideSplit, setIsWideSplit] = useState<boolean>(true);
@@ -528,7 +525,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   // Exam urgency
   const examUrgency = subject.examDate ? getExamUrgencyColor(subject.examDate) : null;
 
-  // Load PDF Binary buffer when readingPdf is selected
+  // Load PDF Binary buffer when readingPdf is selected (default to real visual PDF)
   useEffect(() => {
     if (!readingPdf) {
       setReadingPdfBuffer(null);
@@ -542,12 +539,16 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
       if (!isMounted) return;
       if (buf) {
         setReadingPdfBuffer(buf);
+        setPdfMode('native');
         const { numPages, pageTexts } = await extractTextFromPdfBuffer(buf);
         if (!isMounted) return;
         setPdfTotalPages(numPages);
         setPdfPageTexts(pageTexts);
+      } else if (readingPdf.dataUrl && readingPdf.dataUrl.startsWith('data:application/pdf')) {
+        setReadingPdfBuffer(null);
+        setPdfMode('native');
       } else {
-        // Fallback: If no binary, split extracted text into virtual pages
+        // Fallback only if legacy PDF has no binary in IndexedDB
         const raw = readingPdf.extractedText || readingPdf.summary || '';
         const pages = raw.split(/--- Page \d+ ---/).filter(Boolean);
         setPdfPageTexts(pages.length > 0 ? pages : [raw]);
@@ -559,7 +560,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
       console.warn('Error loading PDF buffer:', err);
       if (isMounted) {
         setIsPdfLoading(false);
-        setPdfMode('text');
+        setPdfMode(readingPdf.dataUrl?.startsWith('data:application/pdf') ? 'native' : 'text');
       }
     });
 
@@ -718,7 +719,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
     onShowToast(`Moved "${pdf.fileName}" to ${targetUnit?.title || 'Chapter'}! 📌`, 'success');
   };
 
-  // 1-Click: 🔄 Re-attach PDF File
+  // 1-Click: 🔄 Re-attach PDF File (persists binary under existing pdf.id in IndexedDB)
   const handleReattachPdfFile = async (e: React.ChangeEvent<HTMLInputElement>, pdf: PdfResource) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -729,7 +730,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
         subject.id,
         pdf.unitId,
         pdf.unit,
-        subject.name
+        subject.name,
+        pdf.id
       );
       const updated: PdfResource = {
         ...pdfResource,
@@ -742,8 +744,14 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
       } else {
         onAddPdf(updated);
       }
+      const freshBuf = await getPdfArrayBuffer(pdf.id, updated.dataUrl);
+      if (freshBuf) {
+        setReadingPdfBuffer(freshBuf);
+        setPdfMode('native');
+      }
       setReadingPdf(updated);
-      onShowToast(`Re-attached file "${file.name}"! 📄`, 'success');
+      soundEngine.playUploadSuccess();
+      onShowToast(`Attached "${file.name}"! Viewing original visual PDF pages. 📄`, 'success');
     } catch (err) {
       console.error('Error re-attaching file:', err);
       onShowToast('Could not re-attach file.', 'error');
@@ -1052,6 +1060,9 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
           <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar py-1">
             <button
               type="button"
+              onPointerDown={() => {
+                if (activeUnitId !== 'all') soundEngine.playPageFlip();
+              }}
               onClick={(e) => {
                 e.stopPropagation();
                 handleSelectUnit('all');
@@ -1068,6 +1079,9 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
               <button
                 key={u.id}
                 type="button"
+                onPointerDown={() => {
+                  if (activeUnitId !== u.id) soundEngine.playPageFlip();
+                }}
                 onClick={(e) => {
                   e.stopPropagation();
                   handleSelectUnit(u.id);
@@ -1270,7 +1284,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       <button
                         type="button"
                         disabled={pdfPageNum <= 1}
-                        onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.max(1, pdfPageNum - 1)); }}
+                        onPointerDown={() => { if (pdfPageNum > 1) soundEngine.playPageFlip(); }}
+                        onClick={() => setPdfPageNum(Math.max(1, pdfPageNum - 1))}
                         className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                         title="Previous page"
                       >
@@ -1296,7 +1311,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       <button
                         type="button"
                         disabled={pdfPageNum >= pdfTotalPages}
-                        onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1)); }}
+                        onPointerDown={() => { if (pdfPageNum < pdfTotalPages) soundEngine.playPageFlip(); }}
+                        onClick={() => setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1))}
                         className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                         title="Next page"
                       >
@@ -1335,77 +1351,78 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       </button>
                     </div>
 
-                    {/* Adaptive Dark / Original PDF Toggle Pill */}
+                    {/* Theme Color Swap Toggle Pill */}
                     <button
                       type="button"
-                      onClick={() => {
-                        soundEngine.playSwitchClick();
-                        setIsOriginalPdfView(prev => !prev);
-                      }}
+                      onPointerDown={() => soundEngine.playSwitchClick()}
+                      onClick={() => setIsThemeColorSwapOn(prev => !prev)}
                       className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-all active:scale-95 flex items-center gap-1 ${
-                        !isOriginalPdfView
+                        isThemeColorSwapOn
                           ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent shadow-xs'
                           : 'border-[#D8D0BE] dark:border-[#2E2D29] text-[#524F48] dark:text-[#D6D3CB] hover:border-amber-500'
                       }`}
-                      title="Toggle between Adaptive Eye-Comfort PDF and Original PDF colors"
+                      title="Swap PDF white paper to pure dark with white text in Night Mode (Light mode stays untouched)"
                     >
-                      <span>{!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}</span>
+                      <span>🌓 Theme Color Swap: {isThemeColorSwapOn ? 'ON' : 'OFF'}</span>
                     </button>
 
-                    {/* Mode Toggles */}
+                    {/* Mode Toggles (Visual PDF default, Canvas & Text View secondary) */}
                     <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          soundEngine.playSwitchClick();
-                          if (!readingPdfBuffer && !readingPdf.dataUrl) {
-                            onShowToast('Visual canvas requires binary PDF. Showing smart text view.', 'info');
-                            setPdfMode('text');
-                          } else {
-                            setPdfMode('canvas');
-                          }
-                        }}
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                          pdfMode === 'canvas' 
-                            ? 'bg-amber-500 text-stone-950 font-black shadow-xs' 
-                            : 'hover:bg-stone-300 dark:hover:bg-stone-800 opacity-70'
-                        }`}
-                        title="High-resolution Canvas rendering"
-                      >
-                        Canvas
-                      </button>
                       {pdfBlobUrl && (
                         <button
                           type="button"
-                          onClick={() => { soundEngine.playSwitchClick(); setPdfMode('native'); }}
+                          onPointerDown={() => soundEngine.playSwitchClick()}
+                          onClick={() => setPdfMode('native')}
                           className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                            pdfMode === 'native' 
-                              ? 'bg-amber-500 text-stone-950 font-black shadow-xs' 
+                            pdfMode === 'native'
+                              ? 'bg-amber-500 text-stone-950 font-black shadow-xs'
                               : 'hover:bg-stone-300 dark:hover:bg-stone-800 opacity-70'
                           }`}
-                          title="Native Browser PDF Engine"
+                          title="Real Visual PDF Viewer"
                         >
                           Native PDF
                         </button>
                       )}
                       <button
                         type="button"
-                        onClick={() => { soundEngine.playSwitchClick(); setPdfMode('text'); }}
+                        onPointerDown={() => soundEngine.playSwitchClick()}
+                        onClick={() => {
+                          if (!readingPdfBuffer && !readingPdf.dataUrl) {
+                            onShowToast('Visual canvas requires binary PDF. Attach PDF file first.', 'info');
+                            setPdfMode('text');
+                          } else {
+                            setPdfMode('canvas');
+                          }
+                        }}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
-                          pdfMode === 'text' 
-                            ? 'bg-amber-500 text-stone-950 font-black shadow-xs' 
+                          pdfMode === 'canvas'
+                            ? 'bg-amber-500 text-stone-950 font-black shadow-xs'
                             : 'hover:bg-stone-300 dark:hover:bg-stone-800 opacity-70'
                         }`}
-                        title="Smart extracted textbook reader"
+                        title="High-resolution Canvas rendering"
                       >
-                        Smart Text
+                        Canvas
+                      </button>
+                      <button
+                        type="button"
+                        onPointerDown={() => soundEngine.playSwitchClick()}
+                        onClick={() => setPdfMode('text')}
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
+                          pdfMode === 'text'
+                            ? 'bg-amber-500 text-stone-950 font-black shadow-xs'
+                            : 'hover:bg-stone-300 dark:hover:bg-stone-800 opacity-70'
+                        }`}
+                        title="Optional extracted text view"
+                      >
+                        Text View
                       </button>
                     </div>
 
                     {/* Wide Split Button */}
                     <button
                       type="button"
-                      onClick={() => { soundEngine.playSwitchClick(); setIsWideSplit(!isWideSplit); }}
+                      onPointerDown={() => soundEngine.playSwitchClick()}
+                      onClick={() => setIsWideSplit(!isWideSplit)}
                       className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all ${
                         isWideSplit 
                           ? 'bg-[#2F2F2F] text-[#F5F5F5] dark:bg-[#EAE6DF] dark:text-[#121212]' 
@@ -1534,10 +1551,10 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                   )}
 
                   {/* Reader Canvas / Native PDF / Text Viewport */}
-                  <div className={`mt-3 overflow-y-auto min-h-[60vh] max-h-[70vh] border rounded-2xl p-2 shadow-inner select-text relative flex flex-col justify-start transition-colors ${
-                    !isOriginalPdfView
-                      ? 'bg-[#F4EFE2] dark:bg-[#121212] border-[#D8D0BE] dark:border-[#2E2D29]'
-                      : 'bg-[#FAFAFA] border-stone-300'
+                  <div className={`mt-3 overflow-y-auto min-h-[60vh] max-h-[72vh] border rounded-2xl p-2 shadow-inner select-text relative flex flex-col justify-start transition-colors ${
+                    !isLight && isThemeColorSwapOn
+                      ? 'bg-[#000000] border-[#2E2D29]'
+                      : 'bg-[#FFFFFF] dark:bg-[#121212] border-[#D8D0BE] dark:border-[#2E2D29]'
                   }`}>
                     {isPdfLoading ? (
                       <div className="p-12 text-center text-xs text-stone-500 font-mono flex flex-col items-center justify-center gap-2 min-h-[350px]">
@@ -1545,20 +1562,38 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                         <span>Rendering PDF page...</span>
                       </div>
                     ) : pdfMode === 'native' && pdfBlobUrl ? (
-                      <iframe 
-                        src={`${pdfBlobUrl}#page=${pdfPageNum}&zoom=${Math.round(pdfScale * 100)}`}
-                        title={readingPdf.fileName}
-                        className={`w-full h-[62vh] rounded-xl border-0 shadow-sm ${pdfSurfaceClass}`}
-                      />
+                      <div className={`pdf-visual-frame w-full h-[64vh] rounded-xl overflow-hidden ${pdfVisualClass}`}>
+                        <iframe
+                          src={`${pdfBlobUrl}#toolbar=0&navpanes=0&page=${pdfPageNum}&${pdfScale === 1 ? 'view=FitH' : `zoom=${Math.round(pdfScale * 100)}`}`}
+                          title={readingPdf.fileName}
+                          className="w-full h-full border-0"
+                        />
+                      </div>
                     ) : pdfMode === 'canvas' && readingPdfBuffer ? (
-                      <div className="flex justify-center overflow-auto w-full p-2">
-                        <canvas ref={canvasRef} className={`max-w-full h-auto shadow-md rounded-sm ${pdfSurfaceClass}`} />
+                      <div className={`pdf-visual-frame flex justify-center overflow-auto w-full p-2 rounded-xl ${pdfVisualClass}`}>
+                        <canvas ref={canvasRef} className="max-w-full h-auto shadow-md rounded-sm" />
                       </div>
                     ) : (
                       <div
-                        className={`${readerFontClass} p-5 whitespace-pre-wrap select-text rounded-xl bg-[#F4EFE2] dark:bg-[#1A1A1A] text-[#2F2F2F] dark:text-[#EAE6DF]`}
+                        className={`${readerFontClass} p-5 whitespace-pre-wrap select-text rounded-xl bg-[#F4EFE2] dark:bg-[#1A1A1A] text-[#2F2F2F] dark:text-[#EAE6DF] space-y-3`}
                         style={{ fontSize: `${readerFontSize}px`, lineHeight: readerLineHeightVal }}
                       >
+                        {!pdfBlobUrl && !readingPdfBuffer && (
+                          <div className="p-3 rounded-xl bg-amber-500/15 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 font-sans">
+                            <span className="text-xs font-semibold text-[#2F2F2F] dark:text-[#E8E5DE]">
+                              Original PDF pages are unavailable for this older entry (only extracted text was saved).
+                            </span>
+                            <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#2F2F2F] text-[#F5F5F5] dark:bg-[#FACC15] dark:text-[#121212] text-xs font-bold hover:opacity-90 transition-all">
+                              <span>📎 Attach PDF File to View Original Pages</span>
+                              <input
+                                type="file"
+                                accept=".pdf,application/pdf"
+                                onChange={(e) => handleReattachPdfFile(e, readingPdf)}
+                                className="hidden"
+                              />
+                            </label>
+                          </div>
+                        )}
                         <div className="border-b border-[#D8D0BE] dark:border-[#2E2D29] pb-2.5 mb-3.5 text-[11px] font-mono text-[#15803D] dark:text-[#4ADE80] font-bold flex items-center justify-between">
                           <span>Page {pdfPageNum} of {pdfTotalPages}</span>
                           <span className="text-[#B45309] dark:text-[#FACC15]">{readingPdf.fileName}</span>
@@ -2015,6 +2050,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                         <div className="flex items-center gap-1.5 shrink-0">
                           <button
                             type="button"
+                            onPointerDown={() => soundEngine.playPageFlip()}
                             onClick={() => setReadingPdf(pdf)}
                             className="px-2 py-1 rounded bg-amber-500 text-stone-950 font-bold text-[10px] flex items-center gap-1"
                           >
@@ -2847,10 +2883,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                                   {/* 👁️ Read PDF Button (Opens Split-Page Left Reader) */}
                                   <button
                                     type="button"
-                                    onClick={() => {
-                                      soundEngine.playPageFlip();
-                                      setReadingPdf(pdf);
-                                    }}
+                                    onPointerDown={() => soundEngine.playPageFlip()}
+                                    onClick={() => setReadingPdf(pdf)}
                                     className="px-2.5 py-1 rounded bg-amber-500 text-stone-950 font-bold text-[10px] flex items-center gap-1 active:scale-95 shadow-xs"
                                   >
                                   <Eye className="w-3 h-3" />
@@ -3364,7 +3398,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 <button
                   type="button"
                   disabled={pdfPageNum <= 1}
-                  onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.max(1, pdfPageNum - 1)); }}
+                  onPointerDown={() => { if (pdfPageNum > 1) soundEngine.playPageFlip(); }}
+                  onClick={() => setPdfPageNum(Math.max(1, pdfPageNum - 1))}
                   className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                   title="Previous page"
                 >
@@ -3389,7 +3424,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 <button
                   type="button"
                   disabled={pdfPageNum >= pdfTotalPages}
-                  onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1)); }}
+                  onPointerDown={() => { if (pdfPageNum < pdfTotalPages) soundEngine.playPageFlip(); }}
+                  onClick={() => setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1))}
                   className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                   title="Next page"
                 >
@@ -3427,31 +3463,41 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 </button>
               </div>
 
-              {/* Adaptive Dark / Original PDF Toggle Pill */}
+              {/* Theme Color Swap Toggle Pill */}
               <button
                 type="button"
-                onClick={() => {
-                  soundEngine.playSwitchClick();
-                  setIsOriginalPdfView(prev => !prev);
-                }}
+                onPointerDown={() => soundEngine.playSwitchClick()}
+                onClick={() => setIsThemeColorSwapOn(prev => !prev)}
                 className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all active:scale-95 ${
-                  !isOriginalPdfView
+                  isThemeColorSwapOn
                     ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent shadow-sm'
                     : 'bg-[#EAE4D5] dark:bg-[#181715] border-[#D8D0BE] dark:border-[#2E2D29] text-[#2F2F2F] dark:text-[#E8E5DE]'
                 }`}
-                title="Toggle between Adaptive Eye-Comfort PDF and Original PDF colors"
+                title="Swap white PDF pages to black with white text in Night Mode (Light Mode remains untouched)"
               >
-                {!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}
+                🌓 Theme Color Swap: {isThemeColorSwapOn ? 'ON' : 'OFF'}
               </button>
 
-              {/* Mode Selector */}
+              {/* Mode Selector (Native visual PDF default, Canvas & Text View secondary) */}
               <div className="hidden sm:flex items-center gap-1 bg-[#EAE4D5] dark:bg-[#181715] p-1 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] text-xs font-mono font-bold">
+                {pdfBlobUrl && (
+                  <button
+                    type="button"
+                    onPointerDown={() => soundEngine.playSwitchClick()}
+                    onClick={() => setPdfMode('native')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
+                      pdfMode === 'native' ? 'bg-amber-500 text-stone-950 font-black' : 'opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    Native PDF
+                  </button>
+                )}
                 <button
                   type="button"
+                  onPointerDown={() => soundEngine.playSwitchClick()}
                   onClick={() => {
-                    soundEngine.playSwitchClick();
                     if (!readingPdfBuffer && !readingPdf.dataUrl) {
-                      onShowToast('Visual canvas requires binary PDF. Showing smart text view.', 'info');
+                      onShowToast('Visual canvas requires binary PDF. Attach PDF file first.', 'info');
                       setPdfMode('text');
                     } else {
                       setPdfMode('canvas');
@@ -3463,25 +3509,15 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 >
                   Canvas
                 </button>
-                {pdfBlobUrl && (
-                  <button
-                    type="button"
-                    onClick={() => { soundEngine.playSwitchClick(); setPdfMode('native'); }}
-                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                      pdfMode === 'native' ? 'bg-amber-500 text-stone-950 font-black' : 'opacity-70 hover:opacity-100'
-                    }`}
-                  >
-                    Native PDF
-                  </button>
-                )}
                 <button
                   type="button"
-                  onClick={() => { soundEngine.playSwitchClick(); setPdfMode('text'); }}
+                  onPointerDown={() => soundEngine.playSwitchClick()}
+                  onClick={() => setPdfMode('text')}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
                     pdfMode === 'text' ? 'bg-amber-500 text-stone-950 font-black' : 'opacity-70 hover:opacity-100'
                   }`}
                 >
-                  Smart Text
+                  Text View
                 </button>
               </div>
             </div>
@@ -3490,7 +3526,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => { soundEngine.playSwitchClick(); setShowFullScreenNotes(!showFullScreenNotes); }}
+                onPointerDown={() => soundEngine.playSwitchClick()}
+                onClick={() => setShowFullScreenNotes(!showFullScreenNotes)}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all active:scale-95 ${
                   showFullScreenNotes 
                     ? 'bg-amber-500 text-stone-950 border-amber-400 font-extrabold shadow-sm' 
@@ -3504,7 +3541,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
               <button
                 type="button"
-                onClick={() => { soundEngine.playSwitchClick(); setIsFullScreenPdf(false); }}
+                onPointerDown={() => soundEngine.playSwitchClick()}
+                onClick={() => setIsFullScreenPdf(false)}
                 className="px-3 py-1.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-[#F5F5F5] text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95"
                 title="Exit Full Screen (Esc)"
               >
@@ -3572,7 +3610,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
           <div className="flex-1 flex overflow-hidden relative">
             {/* Main Center Reading Viewport */}
             <div className={`flex-1 h-full overflow-y-auto flex flex-col items-center justify-start p-4 sm:p-6 relative select-text transition-colors ${
-              !isOriginalPdfView ? 'bg-[#F5F5F5] dark:bg-[#121212]' : 'bg-[#EAE4D5] dark:bg-[#1A1A1A]'
+              !isLight && isThemeColorSwapOn ? 'bg-[#000000]' : 'bg-[#FFFFFF] dark:bg-[#121212]'
             }`}>
               {/* Highlight-to-Note Floating Action Bar inside Full Screen */}
               {selectedPdfText && (
@@ -3621,20 +3659,38 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                   <span>Loading full page high-resolution PDF...</span>
                 </div>
               ) : pdfMode === 'native' && pdfBlobUrl ? (
-                <iframe 
-                  src={`${pdfBlobUrl}#page=${pdfPageNum}&zoom=${Math.round(pdfScale * 100)}`}
-                  title={readingPdf.fileName}
-                  className={`w-full h-full rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] shadow-2xl ${pdfSurfaceClass}`}
-                />
+                <div className={`pdf-visual-frame w-full h-full rounded-xl overflow-hidden border border-[#D8D0BE] dark:border-[#2E2D29] shadow-2xl ${pdfVisualClass}`}>
+                  <iframe
+                    src={`${pdfBlobUrl}#toolbar=0&navpanes=0&page=${pdfPageNum}&${pdfScale === 1 ? 'view=FitH' : `zoom=${Math.round(pdfScale * 100)}`}`}
+                    title={readingPdf.fileName}
+                    className="w-full h-full border-0"
+                  />
+                </div>
               ) : pdfMode === 'canvas' && readingPdfBuffer ? (
-                <div className="flex justify-center w-full py-4 overflow-auto">
-                  <canvas ref={fullScreenCanvasRef} className={`max-w-full h-auto shadow-2xl rounded-md border border-[#D8D0BE] dark:border-[#2E2D29] ${pdfSurfaceClass}`} />
+                <div className={`pdf-visual-frame flex justify-center w-full py-4 overflow-auto rounded-xl ${pdfVisualClass}`}>
+                  <canvas ref={fullScreenCanvasRef} className="max-w-full h-auto shadow-2xl rounded-md border border-[#D8D0BE] dark:border-[#2E2D29]" />
                 </div>
               ) : (
                 <div
-                  className={`max-w-3xl w-full bg-[#F4EFE2] dark:bg-[#1A1A1A] border border-[#D8D0BE] dark:border-[#2E2D29] rounded-2xl p-6 sm:p-10 shadow-2xl my-auto text-[#2F2F2F] dark:text-[#EAE6DF] ${readerFontClass} whitespace-pre-wrap select-text`}
+                  className={`max-w-3xl w-full bg-[#F4EFE2] dark:bg-[#1A1A1A] border border-[#D8D0BE] dark:border-[#2E2D29] rounded-2xl p-6 sm:p-10 shadow-2xl my-auto text-[#2F2F2F] dark:text-[#EAE6DF] ${readerFontClass} whitespace-pre-wrap select-text space-y-4`}
                   style={{ fontSize: `${readerFontSize}px`, lineHeight: readerLineHeightVal }}
                 >
+                  {!pdfBlobUrl && !readingPdfBuffer && (
+                    <div className="p-3.5 rounded-xl bg-amber-500/15 border border-amber-500/40 flex flex-wrap items-center justify-between gap-2 font-sans">
+                      <span className="text-xs font-semibold text-[#2F2F2F] dark:text-[#E8E5DE]">
+                        Original PDF pages are unavailable for this older entry (only extracted text was saved).
+                      </span>
+                      <label className="cursor-pointer px-3 py-1.5 rounded-lg bg-[#2F2F2F] text-[#F5F5F5] dark:bg-[#FACC15] dark:text-[#121212] text-xs font-bold hover:opacity-90 transition-all">
+                        <span>📎 Attach PDF File to View Original Pages</span>
+                        <input
+                          type="file"
+                          accept=".pdf,application/pdf"
+                          onChange={(e) => handleReattachPdfFile(e, readingPdf)}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+                  )}
                   <div className="border-b border-[#D8D0BE] dark:border-[#2E2D29] pb-3 mb-4 text-xs font-mono font-bold text-[#15803D] dark:text-[#4ADE80] flex items-center justify-between">
                     <span>PAGE {pdfPageNum} OF {pdfTotalPages}</span>
                     <span className="text-[#B45309] dark:text-[#FACC15]">{readingPdf.fileName}</span>
