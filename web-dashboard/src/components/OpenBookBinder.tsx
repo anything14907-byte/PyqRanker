@@ -81,6 +81,7 @@ import {
 import { DiagramLightboxModal } from './DiagramLightboxModal';
 import { BulkSyllabusPasteModal } from './BulkSyllabusPasteModal';
 import { parseSyllabusText } from '../utils/syllabusParser';
+import { soundEngine } from '../utils/soundEngine';
 
 interface OpenBookBinderProps {
   subject: SubjectMeta;
@@ -111,7 +112,6 @@ interface OpenBookBinderProps {
   onToggleQuestionMastered: (id: string) => void;
   onSaveQuestionAnswer: (id: string, answer: string, score: number) => void;
   onAddFlashcard?: (card: Flashcard) => void;
-  onAutoFillSyllabus?: (subjectId: string) => void;
   onBackToShelf: () => void;
   onShowToast: (msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -145,7 +145,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   onToggleQuestionMastered,
   onSaveQuestionAnswer,
   onAddFlashcard,
-  onAutoFillSyllabus,
   onBackToShelf,
   onShowToast
 }) => {
@@ -177,6 +176,9 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   }, [initialUnitId, units]);
 
   const handleSelectUnit = (unitId: string) => {
+    if (unitId !== activeUnitId) {
+      soundEngine.playPageFlip();
+    }
     setActiveUnitId(unitId);
     onSelectUnit?.(unitId);
   };
@@ -184,17 +186,25 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   // Weak Topics Crunch Mode Toggle
   const [isWeakOnly, setIsWeakOnly] = useState<boolean>(false);
 
-  // Split-Page Left PDF Reader State
+  // Split-Page Left PDF Reader State & Adaptive Typography Controls
   const [readingPdf, setReadingPdf] = useState<PdfResource | null>(null);
   const [readingPdfBuffer, setReadingPdfBuffer] = useState<ArrayBuffer | null>(null);
   const [pdfPageNum, setPdfPageNum] = useState<number>(1);
   const [pdfTotalPages, setPdfTotalPages] = useState<number>(1);
   const [pdfScale, setPdfScale] = useState<number>(1.0);
   const [pdfMode, setPdfMode] = useState<'canvas' | 'native' | 'text'>('canvas');
+  const [isOriginalPdfView, setIsOriginalPdfView] = useState<boolean>(false);
+  const [readerFontFamily, setReaderFontFamily] = useState<'sans' | 'serif' | 'mono'>('serif');
+  const [readerFontSize, setReaderFontSize] = useState<number>(14);
+  const [readerLineSpacing, setReaderLineSpacing] = useState<'compact' | 'normal' | 'relaxed'>('normal');
   const [selectedPdfText, setSelectedPdfText] = useState<string>('');
   const [isPdfLoading, setIsPdfLoading] = useState<boolean>(false);
   const [pdfPageTexts, setPdfPageTexts] = useState<string[]>([]);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+
+  const readerFontClass = readerFontFamily === 'sans' ? 'font-sans' : readerFontFamily === 'mono' ? 'font-mono' : 'font-serif';
+  const readerLineHeightVal = readerLineSpacing === 'compact' ? 1.45 : readerLineSpacing === 'relaxed' ? 2.0 : 1.72;
+  const pdfSurfaceClass = isOriginalPdfView ? 'pdf-render-surface-original' : 'pdf-render-surface';
 
   // Wide Split & Full Screen Controls
   const [isWideSplit, setIsWideSplit] = useState<boolean>(true);
@@ -373,6 +383,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
         count++;
       }
       await reloadImages();
+      soundEngine.playUploadSuccess();
       onShowToast(`Saved ${count} visual diagram(s) to Unit gallery! 🖼️`, 'success');
     } catch (err) {
       console.error('Failed to upload image:', err);
@@ -410,6 +421,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
       await reloadImages();
       setPastedImageDataUrl(null);
       setPastedImageTitle('');
+      soundEngine.playUploadSuccess();
       onShowToast('Diagram saved to Unit gallery! 🖼️', 'success');
     } catch (err) {
       console.error('Failed to save image:', err);
@@ -508,10 +520,10 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
     return subjectTopics.filter(t => !units.some(u => isTopicInUnit(t, u)));
   }, [subjectTopics, units, isTopicInUnit]);
 
-  // Unassigned PDFs belonging to this subject but not linked to any current chapter
+  // Unassigned PDFs belonging explicitly to this exact subject without a valid chapter assignment
   const unassignedPdfs = useMemo(() => {
-    return subjectPdfs.filter(p => !p.unitId || !units.some(u => u.id === p.unitId || u.unit === p.unit));
-  }, [subjectPdfs, units]);
+    return subjectPdfs.filter(p => p.subjectId === subject.id && (!p.unitId || !units.some(u => u.id === p.unitId)));
+  }, [subjectPdfs, subject.id, units]);
 
   // Exam urgency
   const examUrgency = subject.examDate ? getExamUrgencyColor(subject.examDate) : null;
@@ -919,22 +931,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
     }
   };
 
-  const handleAutoFillSyllabus = () => {
-    if (onAutoFillSyllabus) {
-      onAutoFillSyllabus(subject.id);
-    } else {
-      try {
-        const res = storageService.autoFillSyllabusForSubject(subject.id);
-        const updatedTopics = storageService.getTopics(undefined);
-        if (onReorderTopics) onReorderTopics(updatedTopics);
-        onShowToast(`✨ Populated ${res.topicsAdded} standard syllabus topics & ${res.pyqsAdded} PYQs for ${subject.name}!`, 'success');
-      } catch (err) {
-        console.error('Error auto-filling syllabus:', err);
-        onShowToast('Could not auto-fill syllabus', 'error');
-      }
-    }
-  };
-
   const handleCreateTopic = (unitId: string, unitIndex?: number) => {
     if (!newTopicTitle.trim()) return;
     const targetUnit = units.find(u => u.id === unitId) || (typeof unitIndex === 'number' ? units[unitIndex] : undefined);
@@ -1162,24 +1158,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
         </div>
       )}
 
-      {/* Empty Syllabus Auto-Fill Banner */}
-      {subjectTopics.length === 0 && (
-        <div className="w-full px-4 py-3 rounded-xl bg-amber-500/15 border border-amber-500/40 text-stone-900 dark:text-stone-100 flex flex-wrap items-center justify-between gap-3 text-xs font-bold animate-fade-in shadow-sm">
-          <div className="flex items-center gap-2">
-            <Sparkles className="w-4 h-4 text-amber-500 animate-pulse shrink-0" />
-            <span>This subject has empty chapters. Auto-fill verified college syllabus topics and past exam questions?</span>
-          </div>
-          <button 
-            type="button" 
-            onClick={handleAutoFillSyllabus}
-            className="px-3.5 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-stone-950 font-bold text-xs flex items-center gap-1.5 transition-all shadow-sm active:scale-95 cursor-pointer"
-          >
-            <Sparkles className="w-3.5 h-3.5" />
-            <span>✨ Auto-Fill Standard Syllabus Topics</span>
-          </button>
-        </div>
-      )}
-
       {/* =========================================================================
           THE PHOTOREALISTIC OPEN BOOK SPREAD (DUAL ARCHIVAL BOOK PAGES)
           ========================================================================= */}
@@ -1286,14 +1264,14 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                   </div>
 
                   {/* Full Interactive PDF Toolbar */}
-                  <div className="flex flex-wrap items-center justify-between gap-1.5 py-1.5 px-2.5 rounded-xl bg-stone-200/60 dark:bg-stone-900/60 text-xs font-mono font-bold border border-stone-300/60 dark:border-stone-800">
+                  <div className="flex flex-wrap items-center justify-between gap-1.5 py-2 px-2.5 rounded-xl bg-[#EAE4D5] dark:bg-[#181715] text-xs font-mono font-bold border border-[#D8D0BE] dark:border-[#2E2D29]">
                     {/* Page Jumper */}
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         disabled={pdfPageNum <= 1}
-                        onClick={() => setPdfPageNum(Math.max(1, pdfPageNum - 1))}
-                        className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30"
+                        onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.max(1, pdfPageNum - 1)); }}
+                        className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                         title="Previous page"
                       >
                         <ChevronLeft className="w-3.5 h-3.5" />
@@ -1309,7 +1287,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                             setPdfPageNum(v);
                           }
                         }}
-                        className="w-10 text-center font-mono text-[11px] font-black py-0.5 rounded bg-white dark:bg-stone-800 border border-stone-300 dark:border-stone-700 focus:outline-none focus:border-amber-500"
+                        className="w-10 text-center font-mono text-[11px] font-black py-0.5 rounded border border-[#D8D0BE] dark:border-[#2E2D29] focus:outline-none"
                         title="Direct page number"
                       />
                       <span className="text-[11px] opacity-75">
@@ -1318,8 +1296,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       <button
                         type="button"
                         disabled={pdfPageNum >= pdfTotalPages}
-                        onClick={() => setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1))}
-                        className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30"
+                        onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1)); }}
+                        className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                         title="Next page"
                       >
                         <ChevronRight className="w-3.5 h-3.5" />
@@ -1336,7 +1314,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       >
                         <ZoomOut className="w-3.5 h-3.5" />
                       </button>
-                      <span className="text-[10px] font-mono opacity-80 min-w-[34px] text-center">
+                      <span className="text-[10px] font-mono opacity-80 min-w-[34px] text-center tabular-nums">
                         {Math.round(pdfScale * 100)}%
                       </span>
                       <button
@@ -1357,11 +1335,29 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       </button>
                     </div>
 
+                    {/* Adaptive Dark / Original PDF Toggle Pill */}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        soundEngine.playSwitchClick();
+                        setIsOriginalPdfView(prev => !prev);
+                      }}
+                      className={`px-2 py-0.5 rounded-lg text-[10px] font-bold border transition-all active:scale-95 flex items-center gap-1 ${
+                        !isOriginalPdfView
+                          ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent shadow-xs'
+                          : 'border-[#D8D0BE] dark:border-[#2E2D29] text-[#524F48] dark:text-[#D6D3CB] hover:border-amber-500'
+                      }`}
+                      title="Toggle between Adaptive Eye-Comfort PDF and Original PDF colors"
+                    >
+                      <span>{!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}</span>
+                    </button>
+
                     {/* Mode Toggles */}
                     <div className="flex items-center gap-1">
                       <button
                         type="button"
                         onClick={() => {
+                          soundEngine.playSwitchClick();
                           if (!readingPdfBuffer && !readingPdf.dataUrl) {
                             onShowToast('Visual canvas requires binary PDF. Showing smart text view.', 'info');
                             setPdfMode('text');
@@ -1381,7 +1377,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       {pdfBlobUrl && (
                         <button
                           type="button"
-                          onClick={() => setPdfMode('native')}
+                          onClick={() => { soundEngine.playSwitchClick(); setPdfMode('native'); }}
                           className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                             pdfMode === 'native' 
                               ? 'bg-amber-500 text-stone-950 font-black shadow-xs' 
@@ -1394,7 +1390,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       )}
                       <button
                         type="button"
-                        onClick={() => setPdfMode('text')}
+                        onClick={() => { soundEngine.playSwitchClick(); setPdfMode('text'); }}
                         className={`px-2 py-0.5 rounded text-[10px] font-bold transition-colors ${
                           pdfMode === 'text' 
                             ? 'bg-amber-500 text-stone-950 font-black shadow-xs' 
@@ -1409,11 +1405,11 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                     {/* Wide Split Button */}
                     <button
                       type="button"
-                      onClick={() => setIsWideSplit(!isWideSplit)}
+                      onClick={() => { soundEngine.playSwitchClick(); setIsWideSplit(!isWideSplit); }}
                       className={`px-2 py-0.5 rounded text-[10px] font-bold flex items-center gap-1 transition-all ${
                         isWideSplit 
-                          ? 'bg-stone-900 text-white dark:bg-stone-100 dark:text-stone-900' 
-                          : 'border border-stone-400 dark:border-stone-700'
+                          ? 'bg-[#2F2F2F] text-[#F5F5F5] dark:bg-[#EAE6DF] dark:text-[#121212]' 
+                          : 'border border-[#D8D0BE] dark:border-[#2E2D29]'
                       }`}
                       title={isWideSplit ? 'Switch to compact column' : 'Expand to wide 55/45 split view'}
                     >
@@ -1421,6 +1417,63 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       <span>{isWideSplit ? '↔️ 55% Wide' : '↔️ Compact'}</span>
                     </button>
                   </div>
+
+                  {/* Smart Text / Reader Typography Controls */}
+                  {pdfMode === 'text' && (
+                    <div className="mt-2 flex flex-wrap items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-[#EAE4D5]/70 dark:bg-[#181715] border border-[#D8D0BE] dark:border-[#2E2D29] text-[10px] font-mono">
+                      <div className="flex items-center gap-1">
+                        <span className="opacity-65 mr-1">Font:</span>
+                        {([
+                          { id: 'sans', label: 'Clean Sans' },
+                          { id: 'serif', label: 'Editorial Serif' },
+                          { id: 'mono', label: 'Code Mono' }
+                        ] as const).map(f => (
+                          <button
+                            key={f.id}
+                            type="button"
+                            onClick={() => { soundEngine.playSwitchClick(); setReaderFontFamily(f.id); }}
+                            className={`px-2 py-0.5 rounded font-bold transition-all ${
+                              readerFontFamily === f.id
+                                ? 'bg-[#B45309] text-[#F5F5F5] dark:bg-[#FACC15] dark:text-[#121212]'
+                                : 'opacity-70 hover:opacity-100'
+                            }`}
+                          >
+                            {f.label}
+                          </button>
+                        ))}
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setReaderFontSize(s => Math.max(12, s - 1))}
+                          className="px-1.5 py-0.5 rounded border border-[#D8D0BE] dark:border-[#2E2D29] font-bold hover:border-amber-500"
+                          title="Decrease font size"
+                        >
+                          A-
+                        </button>
+                        <span className="tabular-nums font-bold">{readerFontSize}px</span>
+                        <button
+                          type="button"
+                          onClick={() => setReaderFontSize(s => Math.min(24, s + 1))}
+                          className="px-1.5 py-0.5 rounded border border-[#D8D0BE] dark:border-[#2E2D29] font-bold hover:border-amber-500"
+                          title="Increase font size"
+                        >
+                          A+
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            soundEngine.playSwitchClick();
+                            setReaderLineSpacing(prev => prev === 'compact' ? 'normal' : prev === 'normal' ? 'relaxed' : 'compact');
+                          }}
+                          className="px-2 py-0.5 rounded border border-[#D8D0BE] dark:border-[#2E2D29] font-bold hover:border-amber-500"
+                          title="Cycle line spacing"
+                        >
+                          Lines: {readerLineSpacing === 'compact' ? '1.45×' : readerLineSpacing === 'relaxed' ? '2.0×' : '1.7×'}
+                        </button>
+                      </div>
+                    </div>
+                  )}
 
                   {/* Fallback Notice for Legacy PDFs without binary blob */}
                   {(!readingPdfBuffer && !readingPdf.dataUrl) && (
@@ -1481,7 +1534,11 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                   )}
 
                   {/* Reader Canvas / Native PDF / Text Viewport */}
-                  <div className="mt-3 overflow-y-auto min-h-[60vh] max-h-[70vh] border rounded-2xl p-2 bg-white dark:bg-stone-950 border-stone-300 dark:border-stone-800 shadow-inner select-text relative flex flex-col justify-start">
+                  <div className={`mt-3 overflow-y-auto min-h-[60vh] max-h-[70vh] border rounded-2xl p-2 shadow-inner select-text relative flex flex-col justify-start transition-colors ${
+                    !isOriginalPdfView
+                      ? 'bg-[#F4EFE2] dark:bg-[#121212] border-[#D8D0BE] dark:border-[#2E2D29]'
+                      : 'bg-[#FAFAFA] border-stone-300'
+                  }`}>
                     {isPdfLoading ? (
                       <div className="p-12 text-center text-xs text-stone-500 font-mono flex flex-col items-center justify-center gap-2 min-h-[350px]">
                         <RefreshCw className="w-6 h-6 animate-spin text-amber-500" />
@@ -1491,17 +1548,20 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       <iframe 
                         src={`${pdfBlobUrl}#page=${pdfPageNum}&zoom=${Math.round(pdfScale * 100)}`}
                         title={readingPdf.fileName}
-                        className="w-full h-[62vh] rounded-xl border-0 shadow-sm"
+                        className={`w-full h-[62vh] rounded-xl border-0 shadow-sm ${pdfSurfaceClass}`}
                       />
                     ) : pdfMode === 'canvas' && readingPdfBuffer ? (
                       <div className="flex justify-center overflow-auto w-full p-2">
-                        <canvas ref={canvasRef} className="max-w-full h-auto shadow-md rounded-sm" />
+                        <canvas ref={canvasRef} className={`max-w-full h-auto shadow-md rounded-sm ${pdfSurfaceClass}`} />
                       </div>
                     ) : (
-                      <div className="font-serif text-xs sm:text-sm leading-relaxed p-4 whitespace-pre-wrap select-text text-stone-900 dark:text-stone-100">
-                        <div className="border-b pb-2 mb-3 text-[11px] font-mono text-amber-600 dark:text-amber-400 font-bold flex items-center justify-between">
+                      <div
+                        className={`${readerFontClass} p-5 whitespace-pre-wrap select-text rounded-xl bg-[#F4EFE2] dark:bg-[#1A1A1A] text-[#2F2F2F] dark:text-[#EAE6DF]`}
+                        style={{ fontSize: `${readerFontSize}px`, lineHeight: readerLineHeightVal }}
+                      >
+                        <div className="border-b border-[#D8D0BE] dark:border-[#2E2D29] pb-2.5 mb-3.5 text-[11px] font-mono text-[#15803D] dark:text-[#4ADE80] font-bold flex items-center justify-between">
                           <span>Page {pdfPageNum} of {pdfTotalPages}</span>
-                          <span>{readingPdf.fileName}</span>
+                          <span className="text-[#B45309] dark:text-[#FACC15]">{readingPdf.fileName}</span>
                         </div>
                         {pdfPageTexts[pdfPageNum - 1] || readingPdf.extractedText || readingPdf.summary || 'No text extracted for this page.'}
                       </div>
@@ -1557,7 +1617,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                     const uTopics = subjectTopics.filter(t => isTopicInUnit(t, unit));
                     const uDone = uTopics.filter(t => t.completed).length;
                     const uVids = subjectVideos.filter(v => v.unitId === unit.id || v.unit === unit.unit).length;
-                    const uPdfs = subjectPdfs.filter(p => p.unitId === unit.id || p.unit === unit.unit).length;
+                    const uPdfs = subjectPdfs.filter(p => p.subjectId === subject.id && p.unitId === unit.id).length;
                     const uPyqs = subjectQuestions.filter(q => q.unitId === unit.id || q.unit === unit.unit).length;
                     const uImages = unitImages.filter(img => img.unitId === unit.id).length;
 
@@ -1787,17 +1847,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                     <span>+ Add Chapter / Unit</span>
                   </button>
                 )}
-
-                {/* 1-Click Auto-Fill Syllabus in TOC */}
-                <button
-                  type="button"
-                  onClick={handleAutoFillSyllabus}
-                  className="w-full py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-700 dark:text-amber-300 font-bold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                  title="Populate standard college syllabus topics and PYQs"
-                >
-                  <Sparkles className="w-3.5 h-3.5" />
-                  <span>✨ Auto-Fill Standard Syllabus</span>
-                </button>
               </div>
             )}
 
@@ -1823,7 +1872,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
               borderColor: pageBorder
             }}
           >
-            <div className="space-y-10">
+            <div key={activeUnitId} className="space-y-10 animate-page-turn">
               {/* Running Header */}
               <div className="flex items-center justify-between text-[10px] font-mono font-bold tracking-widest uppercase opacity-60 border-b pb-2" style={{ borderColor: pageBorder }}>
                 <span>{subject.name}</span>
@@ -2102,7 +2151,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                                     className="w-full h-full object-cover group-hover/mcard:scale-105 transition-transform duration-300" 
                                   />
                                   <div className="absolute top-2 left-2 flex items-center gap-1.5">
-                                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border backdrop-blur-md ${badge.color}`}>
+                                    <span className={`px-2 py-0.5 rounded text-[10px] font-mono font-bold border ${badge.color}`}>
                                       {badge.icon} {badge.label}
                                     </span>
                                   </div>
@@ -2164,10 +2213,10 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 const uIndex = units.findIndex(u => u.id === unit.id);
                 const uLabel = getUnitDisplayLabel(unit);
 
-                // Filter nested items for this specific chapter (match unit.id or saved unit number, never array index)
+                // Filter nested items for this specific chapter (strict unit.id match for PDFs)
                 let cTopics = subjectTopics.filter(t => isTopicInUnit(t, unit));
                 let cVids = subjectVideos.filter(v => v.unitId === unit.id || v.unit === unit.unit);
-                let cPdfs = subjectPdfs.filter(p => p.unitId === unit.id || p.unit === unit.unit);
+                let cPdfs = subjectPdfs.filter(p => p.subjectId === subject.id && p.unitId === unit.id);
                 let cPyqs = subjectQuestions.filter(q => q.unitId === unit.id || q.unit === unit.unit);
                 const uImages = unitImages.filter(img => img.unitId === unit.id);
 
@@ -2555,7 +2604,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                         })}
                       </div>
 
-                      {/* Empty Chapter State with 1-Click Auto-Fill */}
+                      {/* Empty Chapter State */}
                       {cTopics.length === 0 && addTopicUnitId !== unit.id && (
                         <div className="py-6 px-4 rounded-xl border border-dashed border-stone-300 dark:border-stone-700 text-center space-y-2.5">
                           <p className="text-xs font-serif text-stone-500 italic">No syllabus topics in this chapter yet.</p>
@@ -2563,7 +2612,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                             <button
                               type="button"
                               onClick={() => setBulkPasteTargetUnitId(unit.id)}
-                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-stone-950 hover:bg-amber-400 flex items-center gap-1.5 shadow-sm transition-all"
+                              className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-amber-500 text-stone-950 hover:bg-amber-400 flex items-center gap-1.5 shadow-sm transition-all active:scale-95"
                             >
                               <ClipboardList className="w-3.5 h-3.5" />
                               <span>📋 Bulk Paste Unit Syllabus</span>
@@ -2571,18 +2620,10 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                             <button
                               type="button"
                               onClick={() => setAddTopicUnitId(unit.id)}
-                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 flex items-center gap-1.5 transition-colors"
+                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-amber-500/20 text-amber-700 dark:text-amber-300 hover:bg-amber-500/30 flex items-center gap-1.5 transition-colors active:scale-95"
                             >
                               <Plus className="w-3.5 h-3.5" />
                               <span>Add Single Topic</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={handleAutoFillSyllabus}
-                              className="px-3 py-1.5 rounded-lg text-xs font-bold bg-stone-200 dark:bg-stone-800 text-stone-800 dark:text-stone-200 hover:bg-stone-300 flex items-center gap-1.5 shadow-sm transition-all"
-                            >
-                              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-                              <span>✨ Auto-Fill Standard Topics</span>
                             </button>
                           </div>
                         </div>
@@ -2803,12 +2844,15 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                               <div className="flex-1 mx-2 border-b border-dotted border-stone-400/50 dark:border-stone-600 hidden sm:block" />
 
                               <div className="flex items-center gap-1.5 shrink-0">
-                                {/* 👁️ Read PDF Button (Opens Split-Page Left Reader) */}
-                                <button
-                                  type="button"
-                                  onClick={() => setReadingPdf(pdf)}
-                                  className="px-2.5 py-1 rounded bg-amber-500 text-stone-950 font-bold text-[10px] flex items-center gap-1 active:scale-95 shadow-xs"
-                                >
+                                  {/* 👁️ Read PDF Button (Opens Split-Page Left Reader) */}
+                                  <button
+                                    type="button"
+                                    onClick={() => {
+                                      soundEngine.playPageFlip();
+                                      setReadingPdf(pdf);
+                                    }}
+                                    className="px-2.5 py-1 rounded bg-amber-500 text-stone-950 font-bold text-[10px] flex items-center gap-1 active:scale-95 shadow-xs"
+                                  >
                                   <Eye className="w-3 h-3" />
                                   <span>👁️ Read PDF</span>
                                 </button>
@@ -3222,7 +3266,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                                   className="group/img relative rounded-xl overflow-hidden border border-stone-200 dark:border-stone-800 bg-white dark:bg-stone-900 shadow-xs hover:shadow-md transition-all cursor-pointer hover:scale-[1.02]"
                                 >
                                   <div className="absolute top-1.5 left-1.5 z-10">
-                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border backdrop-blur-xs flex items-center gap-1 ${badge.color}`}>
+                                    <span className={`px-1.5 py-0.5 rounded text-[9px] font-mono font-bold border flex items-center gap-1 ${badge.color}`}>
                                       <span>{badge.icon}</span>
                                       <span className="hidden sm:inline">{badge.label}</span>
                                     </span>
@@ -3291,37 +3335,37 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
           ========================================================================= */}
       {isFullScreenPdf && readingPdf && (
         <div 
-          className="fixed inset-0 z-[9999] bg-[#0A0C10] text-stone-100 flex flex-col w-screen h-screen select-none animate-fade-in"
+          className="fixed inset-0 z-[9999] bg-[#F5F5F5] dark:bg-[#121212] text-[#2F2F2F] dark:text-[#E8E5DE] flex flex-col w-screen h-screen select-none animate-fade-in"
           onMouseUp={handleReaderTextSelection}
         >
           {/* Top Control Bar */}
-          <div className="h-14 sm:h-16 px-3 sm:px-6 bg-[#12161F] border-b border-white/10 flex items-center justify-between gap-3 shrink-0">
+          <div className="h-14 sm:h-16 px-3 sm:px-6 bg-[#F4EFE2] dark:bg-[#1A1A1A] border-b border-[#D8D0BE] dark:border-[#2E2D29] flex items-center justify-between gap-2 shrink-0 overflow-x-auto no-scrollbar">
             {/* Left: Document Info */}
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2.5 min-w-0 shrink-0">
               <div className="w-8 h-8 rounded-lg bg-amber-500/15 border border-amber-500/30 flex items-center justify-center shrink-0">
-                <FileText className="w-4 h-4 text-amber-400" />
+                <FileText className="w-4 h-4 text-[#B45309] dark:text-[#FACC15]" />
               </div>
               <div className="min-w-0">
-                <h3 className="text-xs sm:text-sm font-bold text-white truncate max-w-[180px] sm:max-w-xs md:max-w-md">
+                <h3 className="text-xs sm:text-sm font-bold text-[#2F2F2F] dark:text-[#E8E5DE] truncate max-w-[160px] sm:max-w-xs">
                   {readingPdf.fileName}
                 </h3>
-                <span className="text-[10px] font-mono text-stone-400 flex items-center gap-1.5">
-                  <span className="text-amber-400 font-bold">FULL PAGE CINEMA</span>
+                <span className="text-[10px] font-mono text-[#78736A] dark:text-[#A6A29A] flex items-center gap-1.5">
+                  <span className="text-[#B45309] dark:text-[#FACC15] font-bold">CINEMA READER</span>
                   <span>•</span>
                   <span>{readingPdf.fileSize}</span>
                 </span>
               </div>
             </div>
 
-            {/* Center: Page Controls, Zoom & Modes */}
-            <div className="flex items-center gap-2">
+            {/* Center: Page Controls, Zoom, Adaptive Toggle & Modes */}
+            <div className="flex items-center gap-2 shrink-0">
               {/* Page Jumper */}
-              <div className="flex items-center gap-1 bg-stone-900/90 px-2 py-1 rounded-xl border border-white/10 text-xs font-mono font-bold">
+              <div className="flex items-center gap-1 bg-[#EAE4D5] dark:bg-[#181715] px-2 py-1 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] text-xs font-mono font-bold">
                 <button
                   type="button"
                   disabled={pdfPageNum <= 1}
-                  onClick={() => setPdfPageNum(Math.max(1, pdfPageNum - 1))}
-                  className="p-1 rounded hover:bg-stone-800 disabled:opacity-30"
+                  onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.max(1, pdfPageNum - 1)); }}
+                  className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                   title="Previous page"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -3337,16 +3381,16 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                       setPdfPageNum(v);
                     }
                   }}
-                  className="w-11 text-center font-mono text-xs font-black py-0.5 rounded bg-black/60 border border-white/20 text-white focus:outline-none focus:border-amber-500"
+                  className="w-11 text-center font-mono text-xs font-black py-0.5 rounded border border-[#D8D0BE] dark:border-[#2E2D29] focus:outline-none tabular-nums"
                 />
-                <span className="text-xs opacity-70">
+                <span className="text-xs opacity-70 tabular-nums">
                   / {pdfTotalPages}
                 </span>
                 <button
                   type="button"
                   disabled={pdfPageNum >= pdfTotalPages}
-                  onClick={() => setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1))}
-                  className="p-1 rounded hover:bg-stone-800 disabled:opacity-30"
+                  onClick={() => { soundEngine.playPageFlip(); setPdfPageNum(Math.min(pdfTotalPages, pdfPageNum + 1)); }}
+                  className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800 disabled:opacity-30 active:scale-95"
                   title="Next page"
                 >
                   <ChevronRight className="w-4 h-4" />
@@ -3354,22 +3398,22 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
               </div>
 
               {/* Zoom Controls */}
-              <div className="hidden md:flex items-center gap-1 bg-stone-900/90 px-2 py-1 rounded-xl border border-white/10 text-xs font-mono">
+              <div className="hidden md:flex items-center gap-1 bg-[#EAE4D5] dark:bg-[#181715] px-2 py-1 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] text-xs font-mono">
                 <button
                   type="button"
                   onClick={() => setPdfScale(Math.max(0.6, pdfScale - 0.2))}
-                  className="p-1 rounded hover:bg-stone-800"
+                  className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800"
                   title="Zoom out"
                 >
                   <ZoomOut className="w-3.5 h-3.5" />
                 </button>
-                <span className="text-[11px] font-bold min-w-[36px] text-center">
+                <span className="text-[11px] font-bold min-w-[36px] text-center tabular-nums">
                   {Math.round(pdfScale * 100)}%
                 </span>
                 <button
                   type="button"
                   onClick={() => setPdfScale(Math.min(3.0, pdfScale + 0.2))}
-                  className="p-1 rounded hover:bg-stone-800"
+                  className="p-1 rounded hover:bg-stone-300 dark:hover:bg-stone-800"
                   title="Zoom in"
                 >
                   <ZoomIn className="w-3.5 h-3.5" />
@@ -3377,17 +3421,35 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 <button
                   type="button"
                   onClick={() => setPdfScale(1.0)}
-                  className="px-2 py-0.5 rounded text-[10px] font-bold bg-white/10 hover:bg-white/20 ml-1"
+                  className="px-2 py-0.5 rounded text-[10px] font-bold hover:bg-stone-300 dark:hover:bg-stone-800 ml-1"
                 >
                   Fit
                 </button>
               </div>
 
+              {/* Adaptive Dark / Original PDF Toggle Pill */}
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playSwitchClick();
+                  setIsOriginalPdfView(prev => !prev);
+                }}
+                className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all active:scale-95 ${
+                  !isOriginalPdfView
+                    ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent shadow-sm'
+                    : 'bg-[#EAE4D5] dark:bg-[#181715] border-[#D8D0BE] dark:border-[#2E2D29] text-[#2F2F2F] dark:text-[#E8E5DE]'
+                }`}
+                title="Toggle between Adaptive Eye-Comfort PDF and Original PDF colors"
+              >
+                {!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}
+              </button>
+
               {/* Mode Selector */}
-              <div className="hidden sm:flex items-center gap-1 bg-stone-900/90 p-1 rounded-xl border border-white/10 text-xs font-mono font-bold">
+              <div className="hidden sm:flex items-center gap-1 bg-[#EAE4D5] dark:bg-[#181715] p-1 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] text-xs font-mono font-bold">
                 <button
                   type="button"
                   onClick={() => {
+                    soundEngine.playSwitchClick();
                     if (!readingPdfBuffer && !readingPdf.dataUrl) {
                       onShowToast('Visual canvas requires binary PDF. Showing smart text view.', 'info');
                       setPdfMode('text');
@@ -3396,7 +3458,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                     }
                   }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                    pdfMode === 'canvas' ? 'bg-amber-500 text-stone-950 font-black' : 'text-stone-400 hover:text-white'
+                    pdfMode === 'canvas' ? 'bg-amber-500 text-stone-950 font-black' : 'opacity-70 hover:opacity-100'
                   }`}
                 >
                   Canvas
@@ -3404,9 +3466,9 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 {pdfBlobUrl && (
                   <button
                     type="button"
-                    onClick={() => setPdfMode('native')}
+                    onClick={() => { soundEngine.playSwitchClick(); setPdfMode('native'); }}
                     className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                      pdfMode === 'native' ? 'bg-amber-500 text-stone-950 font-black' : 'text-stone-400 hover:text-white'
+                      pdfMode === 'native' ? 'bg-amber-500 text-stone-950 font-black' : 'opacity-70 hover:opacity-100'
                     }`}
                   >
                     Native PDF
@@ -3414,9 +3476,9 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 )}
                 <button
                   type="button"
-                  onClick={() => setPdfMode('text')}
+                  onClick={() => { soundEngine.playSwitchClick(); setPdfMode('text'); }}
                   className={`px-2.5 py-1 rounded-lg text-xs font-bold transition-colors ${
-                    pdfMode === 'text' ? 'bg-amber-500 text-stone-950 font-black' : 'text-stone-400 hover:text-white'
+                    pdfMode === 'text' ? 'bg-amber-500 text-stone-950 font-black' : 'opacity-70 hover:opacity-100'
                   }`}
                 >
                   Smart Text
@@ -3425,14 +3487,14 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
             </div>
 
             {/* Right: Notes Drawer Toggle & Exit */}
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                onClick={() => setShowFullScreenNotes(!showFullScreenNotes)}
+                onClick={() => { soundEngine.playSwitchClick(); setShowFullScreenNotes(!showFullScreenNotes); }}
                 className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 border transition-all active:scale-95 ${
                   showFullScreenNotes 
                     ? 'bg-amber-500 text-stone-950 border-amber-400 font-extrabold shadow-sm' 
-                    : 'bg-white/5 border-white/15 text-stone-300 hover:text-white hover:bg-white/10'
+                    : 'bg-[#EAE4D5] dark:bg-[#22211E] border-[#D8D0BE] dark:border-[#2E2D29] text-[#2F2F2F] dark:text-[#E8E5DE]'
                 }`}
                 title="Toggle Chapter Notes Drawer"
               >
@@ -3442,8 +3504,8 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
               <button
                 type="button"
-                onClick={() => setIsFullScreenPdf(false)}
-                className="px-3 py-1.5 rounded-xl bg-red-600/80 hover:bg-red-600 text-white text-xs font-bold flex items-center gap-1.5 border border-red-500/40 shadow-sm active:scale-95"
+                onClick={() => { soundEngine.playSwitchClick(); setIsFullScreenPdf(false); }}
+                className="px-3 py-1.5 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-[#F5F5F5] text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95"
                 title="Exit Full Screen (Esc)"
               >
                 <X className="w-4 h-4" />
@@ -3452,14 +3514,70 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
             </div>
           </div>
 
+          {/* Cinema Smart Text Typography Sub-Toolbar */}
+          {pdfMode === 'text' && (
+            <div className="px-4 sm:px-6 py-1.5 bg-[#EAE4D5] dark:bg-[#181715] border-b border-[#D8D0BE] dark:border-[#2E2D29] flex flex-wrap items-center justify-between gap-2 text-xs font-mono">
+              <div className="flex items-center gap-1.5">
+                <span className="opacity-65">Typography:</span>
+                {([
+                  { id: 'sans', label: 'Clean Sans' },
+                  { id: 'serif', label: 'Editorial Serif' },
+                  { id: 'mono', label: 'Code Mono' }
+                ] as const).map(f => (
+                  <button
+                    key={f.id}
+                    type="button"
+                    onClick={() => { soundEngine.playSwitchClick(); setReaderFontFamily(f.id); }}
+                    className={`px-2.5 py-0.5 rounded-lg font-bold transition-all ${
+                      readerFontFamily === f.id
+                        ? 'bg-[#B45309] text-[#F5F5F5] dark:bg-[#FACC15] dark:text-[#121212]'
+                        : 'opacity-70 hover:opacity-100'
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setReaderFontSize(s => Math.max(12, s - 1))}
+                  className="px-2 py-0.5 rounded-lg border border-[#D8D0BE] dark:border-[#2E2D29] font-bold"
+                >
+                  A-
+                </button>
+                <span className="tabular-nums font-bold">{readerFontSize}px</span>
+                <button
+                  type="button"
+                  onClick={() => setReaderFontSize(s => Math.min(24, s + 1))}
+                  className="px-2 py-0.5 rounded-lg border border-[#D8D0BE] dark:border-[#2E2D29] font-bold"
+                >
+                  A+
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    soundEngine.playSwitchClick();
+                    setReaderLineSpacing(prev => prev === 'compact' ? 'normal' : prev === 'normal' ? 'relaxed' : 'compact');
+                  }}
+                  className="px-2.5 py-0.5 rounded-lg border border-[#D8D0BE] dark:border-[#2E2D29] font-bold"
+                >
+                  Line Spacing: {readerLineSpacing === 'compact' ? '1.45×' : readerLineSpacing === 'relaxed' ? '2.0×' : '1.7×'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* Full-Screen Reading Viewport */}
           <div className="flex-1 flex overflow-hidden relative">
             {/* Main Center Reading Viewport */}
-            <div className="flex-1 h-full overflow-y-auto flex flex-col items-center justify-start p-4 sm:p-6 bg-[#080A0E] relative select-text">
+            <div className={`flex-1 h-full overflow-y-auto flex flex-col items-center justify-start p-4 sm:p-6 relative select-text transition-colors ${
+              !isOriginalPdfView ? 'bg-[#F5F5F5] dark:bg-[#121212]' : 'bg-[#EAE4D5] dark:bg-[#1A1A1A]'
+            }`}>
               {/* Highlight-to-Note Floating Action Bar inside Full Screen */}
               {selectedPdfText && (
-                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 p-3 rounded-2xl bg-[#1A1F2C] border border-amber-500/70 shadow-2xl flex items-center gap-3 animate-fade-slide-up">
-                  <span className="text-xs font-mono font-bold text-amber-400 flex items-center gap-1.5">
+                <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-50 p-3 rounded-2xl bg-[#F4EFE2] dark:bg-[#1A1A1A] border border-amber-500/70 shadow-2xl flex items-center gap-3 animate-fade-slide-up">
+                  <span className="text-xs font-mono font-bold text-[#B45309] dark:text-[#FACC15] flex items-center gap-1.5">
                     <Highlighter className="w-4 h-4" />
                     <span>Highlight ({selectedPdfText.length} chars)</span>
                   </span>
@@ -3474,21 +3592,21 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                     <button
                       type="button"
                       onClick={() => handleAddSelectionToFlashcard()}
-                      className="px-3 py-1 rounded-xl bg-white/15 hover:bg-white/25 text-white font-bold text-xs active:scale-95"
+                      className="px-3 py-1 rounded-xl bg-[#EAE4D5] dark:bg-[#22211E] hover:opacity-90 text-[#2F2F2F] dark:text-[#EAE6DF] font-bold text-xs active:scale-95"
                     >
                       🃏 + Flashcard
                     </button>
                     <button
                       type="button"
                       onClick={() => handleAddSelectionToPyq()}
-                      className="px-3 py-1 rounded-xl bg-red-600 hover:bg-red-500 text-white font-bold text-xs active:scale-95"
+                      className="px-3 py-1 rounded-xl bg-[#C2410C] hover:bg-[#9A3412] text-[#F5F5F5] font-bold text-xs active:scale-95"
                     >
                       🔥 + Save PYQ
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedPdfText('')}
-                      className="p-1 text-stone-400 hover:text-white ml-1"
+                      className="p-1 opacity-70 hover:opacity-100 ml-1"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -3498,7 +3616,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
               {/* Viewport Rendering */}
               {isPdfLoading ? (
-                <div className="p-20 text-center text-sm font-mono text-stone-400 flex flex-col items-center justify-center gap-3 my-auto">
+                <div className="p-20 text-center text-sm font-mono opacity-70 flex flex-col items-center justify-center gap-3 my-auto">
                   <RefreshCw className="w-8 h-8 animate-spin text-amber-500" />
                   <span>Loading full page high-resolution PDF...</span>
                 </div>
@@ -3506,17 +3624,20 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                 <iframe 
                   src={`${pdfBlobUrl}#page=${pdfPageNum}&zoom=${Math.round(pdfScale * 100)}`}
                   title={readingPdf.fileName}
-                  className="w-full h-full rounded-xl border border-white/10 shadow-2xl"
+                  className={`w-full h-full rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] shadow-2xl ${pdfSurfaceClass}`}
                 />
               ) : pdfMode === 'canvas' && readingPdfBuffer ? (
                 <div className="flex justify-center w-full py-4 overflow-auto">
-                  <canvas ref={fullScreenCanvasRef} className="max-w-full h-auto shadow-2xl rounded-md border border-white/10" />
+                  <canvas ref={fullScreenCanvasRef} className={`max-w-full h-auto shadow-2xl rounded-md border border-[#D8D0BE] dark:border-[#2E2D29] ${pdfSurfaceClass}`} />
                 </div>
               ) : (
-                <div className="max-w-3xl w-full bg-[#12161F] border border-white/10 rounded-2xl p-6 sm:p-10 shadow-2xl my-auto text-stone-200 font-serif leading-relaxed text-sm sm:text-base whitespace-pre-wrap select-text">
-                  <div className="border-b border-white/10 pb-3 mb-4 text-xs font-mono font-bold text-amber-400 flex items-center justify-between">
+                <div
+                  className={`max-w-3xl w-full bg-[#F4EFE2] dark:bg-[#1A1A1A] border border-[#D8D0BE] dark:border-[#2E2D29] rounded-2xl p-6 sm:p-10 shadow-2xl my-auto text-[#2F2F2F] dark:text-[#EAE6DF] ${readerFontClass} whitespace-pre-wrap select-text`}
+                  style={{ fontSize: `${readerFontSize}px`, lineHeight: readerLineHeightVal }}
+                >
+                  <div className="border-b border-[#D8D0BE] dark:border-[#2E2D29] pb-3 mb-4 text-xs font-mono font-bold text-[#15803D] dark:text-[#4ADE80] flex items-center justify-between">
                     <span>PAGE {pdfPageNum} OF {pdfTotalPages}</span>
-                    <span>{readingPdf.fileName}</span>
+                    <span className="text-[#B45309] dark:text-[#FACC15]">{readingPdf.fileName}</span>
                   </div>
                   {pdfPageTexts[pdfPageNum - 1] || readingPdf.extractedText || readingPdf.summary || 'No text extracted for this page.'}
                 </div>
@@ -3525,17 +3646,17 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
             {/* Side Notes Drawer (Take chapter notes while viewing in Cinema Full Screen) */}
             {showFullScreenNotes && (
-              <aside className="w-80 sm:w-96 h-full bg-[#12161F] border-l border-white/10 p-5 overflow-y-auto flex flex-col justify-between shadow-2xl animate-fade-slide-right select-text shrink-0">
+              <aside className="w-80 sm:w-96 h-full bg-[#F4EFE2] dark:bg-[#1A1A1A] border-l border-[#D8D0BE] dark:border-[#2E2D29] p-5 overflow-y-auto flex flex-col justify-between shadow-2xl animate-fade-in select-text shrink-0">
                 <div className="space-y-4">
-                  <div className="flex items-center justify-between pb-2 border-b border-white/10">
-                    <span className="text-xs font-mono font-bold text-amber-400 uppercase flex items-center gap-1.5">
+                  <div className="flex items-center justify-between pb-2 border-b border-[#D8D0BE] dark:border-[#2E2D29]">
+                    <span className="text-xs font-mono font-bold text-[#B45309] dark:text-[#FACC15] uppercase flex items-center gap-1.5">
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>Chapter Notes Drawer</span>
                     </span>
                     <button 
                       type="button" 
                       onClick={() => setShowFullScreenNotes(false)}
-                      className="p-1 text-stone-400 hover:text-white"
+                      className="p-1 opacity-70 hover:opacity-100"
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -3543,13 +3664,13 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
                   {/* Quick Note Input */}
                   <div className="space-y-2">
-                    <span className="text-[11px] font-bold text-stone-300">Take Note from PDF:</span>
+                    <span className="text-[11px] font-bold text-[#524F48] dark:text-[#A6A29A]">Take Note from PDF:</span>
                     <textarea
                       rows={3}
                       placeholder="Type key formula, exam point, or theorem..."
                       value={newFullScreenNoteText}
                       onChange={(e) => setNewFullScreenNoteText(e.target.value)}
-                      className="w-full p-2.5 rounded-xl bg-black/40 border border-white/15 text-xs text-white placeholder-stone-500 font-serif focus:outline-none focus:border-amber-500 resize-none"
+                      className="w-full p-2.5 rounded-xl bg-[#FAFAFA] dark:bg-[#121212] border border-[#D8D0BE] dark:border-[#2E2D29] text-xs text-[#2F2F2F] dark:text-[#EAE6DF] font-serif focus:outline-none resize-none"
                     />
                     <button
                       type="button"
@@ -3641,7 +3762,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
           INSTANT CLIPBOARD SCREENSHOT (Cmd+V / Ctrl+V) SAVE MODAL
           ========================================================================= */}
       {pastedImageDataUrl && (
-        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm animate-fade-in">
+        <div className="fixed inset-0 z-[10000] flex items-center justify-center p-4 bg-black/85 animate-fade-in">
           <div className="bg-stone-900 border border-amber-500/50 rounded-2xl p-5 sm:p-6 max-w-lg w-full space-y-4 shadow-2xl text-stone-100">
             <div className="flex items-center justify-between border-b border-white/10 pb-3">
               <h3 className="font-serif font-black text-sm sm:text-base text-amber-400 flex items-center gap-2">

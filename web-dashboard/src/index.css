@@ -119,10 +119,14 @@
     overflow-x: hidden;
     min-height: 100vh;
     min-height: 100dvh;
-    font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Inter', system-ui, Roboto, sans-serif;
+    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, system-ui, sans-serif;
     color: var(--text-body);
     background-color: var(--bg-canvas);
     transition: background-color 0.3s ease, color 0.3s ease;
+  }
+
+  .font-mono, .countdown-digit, .tabular-nums {
+    font-variant-numeric: tabular-nums;
   }
 
   #root, #app {
@@ -261,11 +265,11 @@
 
 /* Tab & Modal Fast Fade In */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translate3d(0, 4px, 0); }
+  from { opacity: 0.7; transform: translate3d(0, 4px, 0); }
   to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 .animate-fade-in {
-  animation: fadeIn 0.2s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: fadeIn 0.16s cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes fadeSlideUp {
@@ -274,6 +278,45 @@
 }
 .animate-fade-slide-up {
   animation: fadeSlideUp 0.22s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+/* Chapter Page-Turn Choreography (60fps GPU-accelerated) */
+@keyframes pageTurnIn {
+  0% {
+    opacity: 0;
+    transform: perspective(1400px) translate3d(18px, 0, 0) rotateY(-4deg);
+    box-shadow: -14px 0 28px rgba(18, 18, 18, 0.22);
+  }
+  100% {
+    opacity: 1;
+    transform: perspective(1400px) translate3d(0, 0, 0) rotateY(0deg);
+    box-shadow: none;
+  }
+}
+.animate-page-turn {
+  animation: pageTurnIn 0.35s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  transform-origin: left center;
+}
+
+/* =========================================================================
+   ADAPTIVE PDF NIGHT & DAY MODE (COLOR-SAFE PAPER TRANSFORMATION)
+   ========================================================================= */
+.dark .pdf-render-surface {
+  filter: invert(0.91) hue-rotate(180deg) contrast(0.96) brightness(0.92);
+  background-color: #121212 !important;
+  transition: filter 0.25s ease, background-color 0.25s ease;
+}
+
+.light .pdf-render-surface,
+:root:not(.dark) .pdf-render-surface {
+  filter: sepia(0.08) brightness(0.99);
+  background-color: #F4EFE2 !important;
+  transition: filter 0.25s ease, background-color 0.25s ease;
+}
+
+.pdf-render-surface-original {
+  filter: none !important;
+  background-color: #FAFAFA !important;
 }
 
 /* =========================================================================

@@ -19,6 +19,7 @@ import {
   Activity
 } from 'lucide-react';
 import { useTheme, VisualMode } from '../contexts/ThemeContext';
+import { soundEngine } from '../utils/soundEngine';
 
 export type ExtendedNavView = 
   | 'today' 
@@ -58,10 +59,12 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   ];
 
   const moreTabs: { id: ExtendedNavView; label: string; icon: React.ReactNode; badge?: string }[] = [
+    { id: 'pdf', label: 'PDF Studio', icon: <FileText className="w-5 h-5" /> },
     { id: 'overview', label: 'All Subjects Grid', icon: <Layers className="w-5 h-5" /> },
   ];
 
   const handleTabClick = (view: ExtendedNavView) => {
+    soundEngine.playSwitchClick();
     onSelectView(view);
     setIsMoreOpen(false);
   };

@@ -1,5 +1,6 @@
 import React from 'react';
 import { useTheme } from '../contexts/ThemeContext';
+import { soundEngine } from '../utils/soundEngine';
 import { Sun, Moon } from 'lucide-react';
 
 export const StudioLampSwitch: React.FC = () => {
@@ -7,6 +8,7 @@ export const StudioLampSwitch: React.FC = () => {
   const isLight = themeMode === 'liquid-light';
 
   const handleToggle = () => {
+    soundEngine.playSwitchClick();
     setThemeMode(isLight ? 'liquid-dark' : 'liquid-light');
   };
 

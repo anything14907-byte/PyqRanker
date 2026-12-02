@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { SubjectFile } from '../types';
+import { soundEngine } from '../utils/soundEngine';
 import { 
   X, 
   Download, 
@@ -23,6 +24,8 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   onToggleImportant,
   onToggleDone
 }) => {
+  const [isOriginalPdfView, setIsOriginalPdfView] = useState(false);
+
   if (!file) return null;
 
   const handleDownload = () => {
@@ -43,23 +46,23 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-[#121212]/95 backdrop-blur-xs animate-fade-in">
+    <div className="fixed inset-0 z-50 flex flex-col bg-[#F5F5F5] dark:bg-[#121212] text-[#2F2F2F] dark:text-[#E8E5DE] animate-fade-in">
       
       {/* Header Bar */}
-      <div className="h-16 px-4 sm:px-6 bg-[#1A1A1A]/95 border-b border-[#2E2D29] flex items-center justify-between gap-3 shrink-0">
+      <div className="h-16 px-4 sm:px-6 bg-[#F4EFE2] dark:bg-[#1A1A1A] border-b border-[#D8D0BE] dark:border-[#2E2D29] flex items-center justify-between gap-3 shrink-0">
         
         {/* Left: Title & Meta */}
         <div className="flex items-center gap-3 overflow-hidden">
           <div className="w-8 h-8 rounded-lg bg-emerald-500/10 border border-emerald-500/20 flex items-center justify-center shrink-0">
-            <FileText className="w-4 h-4 text-emerald-400" />
+            <FileText className="w-4 h-4 text-[#15803D] dark:text-[#4ADE80]" />
           </div>
 
           <div className="overflow-hidden">
-            <div className="truncate text-sm sm:text-base font-bold text-white max-w-[200px] sm:max-w-md">
+            <div className="truncate text-sm sm:text-base font-bold text-[#2F2F2F] dark:text-[#E8E5DE] max-w-[200px] sm:max-w-md">
               {file.name}
             </div>
-            <div className="text-[11px] text-white/50 flex items-center gap-2">
-              {file.year && <span className="text-emerald-400 font-mono font-bold">{file.year}</span>}
+            <div className="text-[11px] text-[#78736A] dark:text-[#A6A29A] flex items-center gap-2">
+              {file.year && <span className="text-[#15803D] dark:text-[#4ADE80] font-mono font-bold">{file.year}</span>}
               {file.examType && <span>• {file.examType}</span>}
               {file.date && <span>• {file.date}</span>}
               <span>• {(file.size / 1024).toFixed(0)} KB</span>
@@ -69,6 +72,22 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
 
         {/* Right: Actions */}
         <div className="flex items-center gap-2">
+          {/* Adaptive Dark / Original PDF Toggle Pill */}
+          <button
+            type="button"
+            onClick={() => {
+              soundEngine.playSwitchClick();
+              setIsOriginalPdfView(prev => !prev);
+            }}
+            className={`px-2.5 py-1.5 rounded-xl text-xs font-mono font-bold border transition-all active:scale-95 ${
+              !isOriginalPdfView
+                ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent shadow-sm'
+                : 'bg-[#EAE4D5] dark:bg-[#22211E] border-[#D8D0BE] dark:border-[#2E2D29] text-[#2F2F2F] dark:text-[#E8E5DE]'
+            }`}
+            title="Toggle Adaptive Dark PDF vs Original PDF"
+          >
+            {!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}
+          </button>
           
           {/* Important */}
           {onToggleImportant && (
@@ -131,11 +150,13 @@ export const PdfViewerModal: React.FC<PdfViewerModalProps> = ({
       </div>
 
       {/* Main PDF Embed Container */}
-      <div className="flex-1 w-full h-full p-2 sm:p-4 bg-[#121212] flex items-center justify-center">
+      <div className="flex-1 w-full h-full p-2 sm:p-4 bg-[#F5F5F5] dark:bg-[#121212] flex items-center justify-center">
         <iframe
           src={file.dataUrl}
           title={file.name}
-          className="w-full h-full rounded-xl bg-[#FAFAFA] border border-[#2E2D29] shadow-2xl"
+          className={`w-full h-full rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] shadow-2xl ${
+            isOriginalPdfView ? 'pdf-render-surface-original' : 'pdf-render-surface'
+          }`}
         />
       </div>
 

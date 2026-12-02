@@ -3,6 +3,7 @@ import { SubjectMeta, PdfResource, PYQQuestion, Flashcard, SyllabusTopic, Subjec
 import { extractTextFromPdf } from '../utils/pdfExtractor';
 import { formatUnitDisplayName } from '../utils/storageService';
 import { indexedDbService } from '../utils/indexedDbService';
+import { soundEngine } from '../utils/soundEngine';
 import { 
   analyzeExtractedNotes, 
   cleanExtractedText,
@@ -109,8 +110,9 @@ export const PdfNotesView: React.FC<PdfNotesViewProps> = ({
   // Selected headings for "Add headings as topics"
   const [selectedHeadings, setSelectedHeadings] = useState<Record<string, boolean>>({});
 
-  // Full Note Modal
+  // Full Note Modal & Adaptive PDF mode
   const [viewingPdf, setViewingPdf] = useState<PdfResource | null>(null);
+  const [isOriginalPdfView, setIsOriginalPdfView] = useState<boolean>(false);
 
   // ==========================================
   // SMART ANALYSIS (AI) STATE & SETTINGS
@@ -780,23 +782,41 @@ export const PdfNotesView: React.FC<PdfNotesViewProps> = ({
           {/* LEFT 50%: EMBEDDED DOCUMENT VIEWER & CLEANED TEXT DRAWER */}
           <div className="w-full space-y-4 lg:sticky lg:top-20">
             <div className="p-5 rounded-3xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border shadow-paper-card dark:shadow-night-card space-y-4">
-              <div className="flex items-center justify-between pb-3 border-b border-paper-border dark:border-night-border">
+              <div className="flex items-center justify-between gap-2 pb-3 border-b border-paper-border dark:border-night-border flex-wrap">
                 <span className="font-bold text-xs uppercase tracking-wider text-paper-muted dark:text-night-muted flex items-center gap-1.5">
                   <FileText className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
                   <span>Document Viewer</span>
                 </span>
-                <span className="text-[11px] font-mono font-bold text-paper-ink dark:text-night-text truncate max-w-[200px]">
-                  {selectedFile?.name || 'Document Preview'}
-                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      soundEngine.playSwitchClick();
+                      setIsOriginalPdfView(prev => !prev);
+                    }}
+                    className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold border transition-all active:scale-95 ${
+                      !isOriginalPdfView
+                        ? 'bg-[#15803D] text-[#F5F5F5] dark:bg-[#4ADE80] dark:text-[#121212] border-transparent'
+                        : 'bg-paper-cardElevated dark:bg-night-cardElevated border-paper-border dark:border-night-border'
+                    }`}
+                  >
+                    {!isOriginalPdfView ? '🌙 Adaptive Dark' : '📄 Original PDF'}
+                  </button>
+                  <span className="text-[11px] font-mono font-bold text-paper-ink dark:text-night-text truncate max-w-[160px]">
+                    {selectedFile?.name || 'Document Preview'}
+                  </span>
+                </div>
               </div>
 
               {fileDataUrl ? (
-                <div className="w-full h-[520px] rounded-2xl overflow-hidden bg-night-card border border-paper-border dark:border-night-border">
+                <div className="w-full h-[520px] rounded-2xl overflow-hidden bg-[#F4EFE2] dark:bg-[#121212] border border-paper-border dark:border-night-border">
                   {selectedFile?.type === 'application/pdf' ? (
                     <iframe
                       src={fileDataUrl}
                       title="PDF Document Preview"
-                      className="w-full h-full border-none"
+                      className={`w-full h-full border-none ${
+                        isOriginalPdfView ? 'pdf-render-surface-original' : 'pdf-render-surface'
+                      }`}
                     />
                   ) : (
                     <img

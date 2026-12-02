@@ -1329,12 +1329,12 @@ export const SubjectWorkspace: React.FC<SubjectWorkspaceProps> = ({
                         </div>
 
                         {/* In-Page Reader Iframe */}
-                        <div className="w-full rounded-xl overflow-hidden bg-black/5 dark:bg-white/5 border border-paper-border dark:border-night-border shadow-inner">
+                        <div className="w-full rounded-xl overflow-hidden bg-[#F4EFE2] dark:bg-[#121212] border border-paper-border dark:border-night-border shadow-inner">
                           {(activeMedia.file as any).dataUrl ? (
                             <iframe
                               src={(activeMedia.file as any).dataUrl}
                               title="In-Page PDF Viewer"
-                              className="w-full h-[480px] border-0"
+                              className="w-full h-[480px] border-0 pdf-render-surface"
                             />
                           ) : (
                             <div className="p-4 text-xs font-mono whitespace-pre-wrap max-h-[480px] overflow-y-auto">

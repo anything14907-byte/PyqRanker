@@ -827,7 +827,7 @@ export const YouTubeVaultView: React.FC<YouTubeVaultViewProps> = ({
 
       {/* ADD LECTURE MODAL */}
       {isAddOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#121212]/80 backdrop-blur-xs animate-fade-slide-up">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#121212]/85 animate-fade-slide-up">
           <div className="w-full max-w-lg p-6 rounded-3xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-paper-ink dark:text-night-text shadow-2xl relative space-y-4">
             <button 
               onClick={() => setIsAddOpen(false)}

@@ -25,6 +25,7 @@ import {
 import { GlobalSearchBar } from './GlobalSearchBar';
 import { SearchIndexItem } from '../utils/searchService';
 import { ConfirmModal } from './ConfirmModal';
+import { soundEngine } from '../utils/soundEngine';
 
 interface CommandSubHeaderProps {
   examSessions: ExamSession[];
@@ -131,7 +132,10 @@ export const CommandSubHeader: React.FC<CommandSubHeaderProps> = ({
               return (
                 <div key={session.id} className="relative group">
                   <button
-                    onClick={() => onSelectExam(session.id)}
+                    onClick={() => {
+                      soundEngine.playSwitchClick();
+                      onSelectExam(session.id);
+                    }}
                     className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all whitespace-nowrap active:scale-95 ${
                       isActive
                         ? 'bg-gradient-to-r from-emerald-500/20 to-amber-500/20 text-emerald-700 dark:text-emerald-300 border border-emerald-500/40 dark:border-emerald-400/50 shadow-sm font-extrabold'

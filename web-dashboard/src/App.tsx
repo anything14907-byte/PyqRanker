@@ -31,7 +31,8 @@ import { SearchIndexItem } from './utils/searchService';
 import { CommandSubHeader } from './components/CommandSubHeader';
 import { InstallAppModal } from './components/InstallAppModal';
 import { OpenBookBinder } from './components/OpenBookBinder';
-import { recoverAndNormalizePdfs } from './utils/pdfStorageService';
+import { syncExamPdfMetadata } from './utils/pdfStorageService';
+import { soundEngine } from './utils/soundEngine';
 import confetti from 'canvas-confetti';
 import { Sparkles } from 'lucide-react';
 
@@ -126,7 +127,7 @@ function DashboardContent() {
     if (candidate && initialSubs.some(s => s.id === candidate)) {
       return candidate;
     }
-    return initialSubs[0]?.id || 'os';
+    return initialSubs[0]?.id || '';
   });
   const [activeUnitId, setActiveUnitId] = useState<string>(() => {
     return initialHash.unitId || localStorage.getItem('exam_hub_v3_active_unit') || 'all';
@@ -202,17 +203,17 @@ function DashboardContent() {
     return () => window.removeEventListener('keydown', handleGlobalKeyDown);
   }, [currentView, activeSubjectId, showToast]);
 
-  // 🚨 CRITICAL: DEEP RECOVERY OF ALL PREVIOUSLY UPLOADED PDFs ACROSS LOCALSTORAGE & INDEXEDDB
+  // Strict Exam-Scoped PDF Metadata & IndexedDB Binary Check (Never leaks/injects unrelated PDFs)
   useEffect(() => {
     let isMounted = true;
-    recoverAndNormalizePdfs(activeExamId, subjects).then(recovered => {
-      if (isMounted && recovered && recovered.length > 0) {
-        setPdfs(recovered);
+    syncExamPdfMetadata(activeExamId, subjects).then(synced => {
+      if (isMounted) {
+        setPdfs(synced);
       }
-    }).catch(err => console.warn('PDF Deep Recovery Notice:', err));
+    }).catch(err => console.warn('PDF Sync Notice:', err));
 
     return () => { isMounted = false; };
-  }, [activeExamId, subjects.length]);
+  }, [activeExamId, subjects]);
 
   // Reload all data when active exam changes (Requirement 3: Each exam has separate data)
   const reloadExamData = useCallback((examId: string) => {
@@ -227,8 +228,12 @@ function DashboardContent() {
     setFlashcards(storageService.getFlashcards(undefined, examId));
     setPomodoroLogs(storageService.getPomodoroLogs(examId));
 
-    // 🚨 ROOT CAUSE FIX: NEVER reset activeSubjectId to subs[0].id if currently active/saved subject exists!
+    // Strictly keep activeSubjectId scoped to subs in this exam (empty = '')
     setActiveSubjectId(prev => {
+      if (subs.length === 0) {
+        localStorage.removeItem('exam_hub_v3_active_subject');
+        return '';
+      }
       const hashParsed = parseHash(typeof window !== 'undefined' ? window.location.hash : '');
       const candidateId = hashParsed.subjectId || prev || localStorage.getItem('exam_hub_v3_active_subject') || '';
       const found = subs.find(s => s.id === candidateId);
@@ -552,7 +557,7 @@ function DashboardContent() {
   };
 
   const handleDeleteSubject = (id: string) => {
-    const updated = storageService.deleteSubject(id);
+    const updated = storageService.deleteSubject(id, activeExamId);
     setSubjects(updated);
     setQuestions(storageService.getQuestions(activeExamId));
     setTasks(storageService.getTasks(activeExamId));
@@ -560,9 +565,14 @@ function DashboardContent() {
     setPdfs(storageService.getPdfs(activeExamId));
     setTopics(storageService.getTopics(undefined, activeExamId));
     setFlashcards(storageService.getFlashcards(undefined, activeExamId));
-    if (activeSubjectId === id && updated.length > 0) {
-      setActiveSubjectId(updated[0].id);
-      localStorage.setItem('exam_hub_v3_active_subject', updated[0].id);
+    if (activeSubjectId === id) {
+      if (updated.length > 0) {
+        setActiveSubjectId(updated[0].id);
+        localStorage.setItem('exam_hub_v3_active_subject', updated[0].id);
+      } else {
+        setActiveSubjectId('');
+        localStorage.removeItem('exam_hub_v3_active_subject');
+      }
     }
     showToast('Subject deleted.', 'info');
     broadcastLiveState();
@@ -610,14 +620,25 @@ function DashboardContent() {
   // Scoped strictly by topicId, unitId, and subjectId
   // ==========================================
   const handleToggleTopicCompleted = (topicId: string, unitId?: string, subjectId?: string) => {
+    const prevTopic = topics.find(t => t.id === topicId && (!unitId || t.unitId === unitId));
     const updated = storageService.toggleTopicCompleted(topicId, activeExamId, unitId, subjectId);
     setTopics(updated);
+    if (prevTopic && !prevTopic.completed) {
+      soundEngine.playTopicMastered();
+    } else {
+      soundEngine.playSwitchClick();
+    }
     broadcastLiveState();
   };
 
   const handleSetTopicMastery = (topicId: string, mastery: TopicMastery, unitId?: string, subjectId?: string) => {
     const updated = storageService.setTopicMastery(topicId, mastery, activeExamId, unitId, subjectId);
     setTopics(updated);
+    if (mastery === 'strong') {
+      soundEngine.playTopicMastered();
+    } else {
+      soundEngine.playSwitchClick();
+    }
     showToast(`Marked topic as ${mastery.toUpperCase()}`, 'info');
     broadcastLiveState();
   };
@@ -666,26 +687,13 @@ function DashboardContent() {
     broadcastLiveState();
   };
 
-  const handleAutoFillSyllabus = (subjectId: string) => {
-    try {
-      const res = storageService.autoFillSyllabusForSubject(subjectId);
-      setSubjects(storageService.getSubjects(activeExamId));
-      setTopics(storageService.getTopics(undefined, activeExamId));
-      setQuestions(storageService.getQuestions());
-      broadcastLiveState();
-      showToast(`✨ Populated ${res.topicsAdded} verified curriculum topics & ${res.pyqsAdded} PYQs for ${res.subject.name}!`, 'success');
-    } catch (err) {
-      console.error('Error auto-filling syllabus:', err);
-      showToast('Could not auto-fill syllabus', 'error');
-    }
-  };
-
   // ==========================================
   // QUESTION HANDLERS
   // ==========================================
   const handleToggleMastered = (id: string) => {
-    const updated = storageService.toggleQuestionMastered(id);
+    const updated = storageService.toggleQuestionMastered(id, activeExamId);
     setQuestions(updated);
+    soundEngine.playTopicMastered();
     broadcastLiveState();
   };
 
@@ -792,6 +800,7 @@ function DashboardContent() {
   const handleAddPdf = (pdf: PdfResource) => {
     const updated = storageService.addPdf(pdf, activeExamId);
     setPdfs(updated);
+    soundEngine.playUploadSuccess();
     showToast('PDF saved to notes! 📄', 'success');
     broadcastLiveState();
   };
@@ -977,7 +986,6 @@ function DashboardContent() {
               onToggleQuestionMastered={handleToggleMastered}
               onSaveQuestionAnswer={handleSaveAnswer}
               onAddFlashcard={handleAddFlashcard}
-              onAutoFillSyllabus={handleAutoFillSyllabus}
               onBackToShelf={() => {
                 setActivePdfIdForReader(undefined);
                 handleSelectView('today');

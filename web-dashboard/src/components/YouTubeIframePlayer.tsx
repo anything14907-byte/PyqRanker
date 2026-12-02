@@ -490,7 +490,7 @@ export const YouTubeIframePlayer: React.FC<YouTubeIframePlayerProps> = React.mem
         {/* Clear Overlay on Paused Video with Resume Button & Start Over Link */}
         {showOverlay && savedTimestamp > 2 && (
           <div 
-            className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#121212]/85 backdrop-blur-[2px] transition-all duration-300 p-4 sm:p-6 text-center select-none"
+            className="absolute inset-0 z-20 flex flex-col items-center justify-center bg-[#121212]/90 transition-all duration-300 p-4 sm:p-6 text-center select-none"
             style={{ pointerEvents: 'auto' }}
           >
             {/* Dismiss button to inspect frame/slide if desired */}

@@ -1,12 +1,12 @@
 import React, { useState, useEffect } from 'react';
 import { SubjectMeta, SubjectUnit, SyllabusTopic, TopicMastery, SubjectFile, FileCategory } from '../types';
-import { 
-  CheckCircle2, 
-  Circle, 
-  Plus, 
-  Trash2, 
-  BookOpen, 
-  X, 
+import {
+  CheckCircle2,
+  Circle,
+  Plus,
+  Trash2,
+  BookOpen,
+  X,
   ArrowUp,
   ArrowDown,
   Edit2,
@@ -366,7 +366,7 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({
 
   return (
     <div className="w-full flex flex-col lg:grid lg:grid-cols-[320px_1fr] gap-6 animate-fade-slide-up pb-16 items-start">
-      
+
       {/* 1. LEFT PANEL: SUBJECT LIST SWITCHER, EXAM DATE & URGENCY COUNTDOWN, QUICK UNIT JUMP */}
       <aside className="w-full space-y-4 lg:sticky lg:top-20 self-start">
         {/* Subject Switcher List */}
@@ -403,11 +403,10 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({
                     setSelectedSubjectId(s.id);
                     onSelectSubject(s.id);
                   }}
-                  className={`w-full p-2.5 rounded-2xl text-xs font-bold transition-all flex items-center justify-between gap-2 text-left btn-tactile ${
-                    isSelected
-                      ? 'bg-emerald-600 text-white shadow-md'
-                      : 'bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-paper-ink dark:text-night-text hover:border-emerald-500'
-                  }`}
+                  className={`w-full p-2.5 rounded-2xl text-xs font-bold transition-all flex items-center justify-between gap-2 text-left btn-tactile ${isSelected
+                    ? 'bg-emerald-600 text-white shadow-md'
+                    : 'bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-paper-ink dark:text-night-text hover:border-emerald-500'
+                    }`}
                   style={{ borderLeft: `4px solid ${s.accentColor}` }}
                 >
                   <div className="min-w-0 flex-1">
@@ -426,7 +425,7 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({
         </div>
 
         {/* Active Subject Exam Date & Urgency Countdown Card */}
-        <div 
+        <div
           className="p-4 rounded-3xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border shadow-paper-card dark:shadow-night-card space-y-3"
           style={{ borderTop: `4px solid ${currentSubject.accentColor}` }}
         >
@@ -447,7 +446,7 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({
             )}
           </div>
 
-          <div 
+          <div
             className="p-3 rounded-2xl border text-center transition-all space-y-1"
             style={{
               backgroundColor: urgency.hasDate ? `${urgency.hslColor}10` : 'rgba(91, 101, 115, 0.08)',
@@ -524,685 +523,680 @@ export const SyllabusTrackerView: React.FC<SyllabusTrackerViewProps> = ({
       {/* 2. RIGHT WIDESCREEN PANEL: SUBJECT BANNER & UNITS CHECKLIST */}
       <div className="min-w-0 w-full space-y-6">
         {/* Selected Subject Banner with Progress */}
-        <div 
+        <div
           className="p-6 rounded-3xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border shadow-paper-card dark:shadow-night-card space-y-4"
           style={{ borderTop: `5px solid ${currentSubject.accentColor}` }}
         >
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-paper-muted dark:text-night-muted">
-                {currentSubject.code}
-              </span>
-              {currentSubject.semester && (
-                <span className="text-[11px] px-2 py-0.5 rounded-md font-mono bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-paper-muted">
-                  {currentSubject.semester}
-                </span>
-              )}
-            </div>
-            <h3 className="text-xl sm:text-2xl font-bold text-paper-ink dark:text-night-text">
-              {currentSubject.name}
-            </h3>
-          </div>
-
-          <div className="flex items-center gap-2 flex-wrap">
-            <div className="px-3 py-1.5 rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-xs flex items-center gap-2">
-              <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-              <span className="font-bold text-paper-ink dark:text-night-text">{urgency.formattedExamDate}</span>
-              <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style={{ backgroundColor: `${urgency.hslColor}20`, color: urgency.hslColor }}>
-                {urgency.formattedCountdown}
-              </span>
-            </div>
-
-            <button
-              onClick={() => setIsAddingUnit(true)}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 btn-tactile shadow-sm shrink-0"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>+ Add Unit</span>
-            </button>
-          </div>
-        </div>
-
-        {/* Progress Bar & Mastery Stats */}
-        <div className="space-y-2 pt-2 border-t border-paper-border dark:border-night-border">
-          <div className="flex items-center justify-between text-xs font-bold">
-            <span className="text-paper-ink dark:text-night-text">
-              Syllabus Completion: {completedTopics} of {totalTopics} topics ({progressPercent}%)
-            </span>
-            <div className="flex items-center gap-3 text-[11px]">
-              <span className="text-rose-600 font-semibold">{weakCount} Weak</span>
-              <span className="text-amber-600 font-semibold">{okayCount} Okay</span>
-              <span className="text-emerald-600 font-semibold">{strongCount} Strong</span>
-            </div>
-          </div>
-
-          <div className="w-full h-2.5 rounded-full bg-paper-cardElevated dark:bg-night-cardElevated overflow-hidden border border-paper-border dark:border-night-border">
-            <div 
-              className="h-full bg-emerald-500 rounded-full transition-all duration-500"
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-        </div>
-      </div>
-
-      {/* Add Unit Form with Separate Label and Title (Requirement 5) */}
-      {isAddingUnit && (
-        <form onSubmit={handleCreateUnit} className="p-5 rounded-2xl bg-paper-card dark:bg-night-card border border-emerald-500/40 space-y-3 animate-fade-slide-up shadow-md">
-          <div className="flex items-center justify-between">
-            <h4 className="text-xs font-bold text-paper-ink dark:text-night-text flex items-center gap-1.5">
-              <Plus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
-              <span>Add Custom Unit to {currentSubject.name}</span>
-            </h4>
-            <button type="button" onClick={() => setIsAddingUnit(false)} className="text-paper-muted hover:text-paper-ink">
-              <X className="w-4 h-4" />
-            </button>
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div>
-              <label className="block text-[11px] font-bold text-paper-muted dark:text-night-muted mb-1">Unit Label</label>
-              <input
-                type="text"
-                placeholder="e.g. Unit 3 or Module 1"
-                value={newUnitLabel}
-                onChange={e => setNewUnitLabel(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-[11px] font-mono uppercase tracking-wider text-paper-muted dark:text-night-muted">
+                  {currentSubject.code}
+                </span>
+                {currentSubject.semester && (
+                  <span className="text-[11px] px-2 py-0.5 rounded-md font-mono bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-paper-muted">
+                    {currentSubject.semester}
+                  </span>
+                )}
+              </div>
+              <h3 className="text-xl sm:text-2xl font-bold text-paper-ink dark:text-night-text">
+                {currentSubject.name}
+              </h3>
+            </div>
+
+            <div className="flex items-center gap-2 flex-wrap">
+              <div className="px-3 py-1.5 rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-xs flex items-center gap-2">
+                <Calendar className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                <span className="font-bold text-paper-ink dark:text-night-text">{urgency.formattedExamDate}</span>
+                <span className="px-1.5 py-0.5 rounded-full text-[10px] font-mono font-bold" style={{ backgroundColor: `${urgency.hslColor}20`, color: urgency.hslColor }}>
+                  {urgency.formattedCountdown}
+                </span>
+              </div>
+
+              <button
+                onClick={() => setIsAddingUnit(true)}
+                className="px-3.5 py-2 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-700 text-white flex items-center gap-1.5 btn-tactile shadow-sm shrink-0"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ Add Unit</span>
+              </button>
+            </div>
+          </div>
+
+          {/* Progress Bar & Mastery Stats */}
+          <div className="space-y-2 pt-2 border-t border-paper-border dark:border-night-border">
+            <div className="flex items-center justify-between text-xs font-bold">
+              <span className="text-paper-ink dark:text-night-text">
+                Syllabus Completion: {completedTopics} of {totalTopics} topics ({progressPercent}%)
+              </span>
+              <div className="flex items-center gap-3 text-[11px]">
+                <span className="text-rose-600 font-semibold">{weakCount} Weak</span>
+                <span className="text-amber-600 font-semibold">{okayCount} Okay</span>
+                <span className="text-emerald-600 font-semibold">{strongCount} Strong</span>
+              </div>
+            </div>
+
+            <div className="w-full h-2.5 rounded-full bg-paper-cardElevated dark:bg-night-cardElevated overflow-hidden border border-paper-border dark:border-night-border">
+              <div
+                className="h-full bg-emerald-500 rounded-full transition-all duration-500"
+                style={{ width: `${progressPercent}%` }}
               />
             </div>
-            <div className="sm:col-span-2">
-              <label className="block text-[11px] font-bold text-paper-muted dark:text-night-muted mb-1">Unit Title</label>
-              <div className="flex gap-2">
+          </div>
+        </div>
+
+        {/* Add Unit Form with Separate Label and Title (Requirement 5) */}
+        {isAddingUnit && (
+          <form onSubmit={handleCreateUnit} className="p-5 rounded-2xl bg-paper-card dark:bg-night-card border border-emerald-500/40 space-y-3 animate-fade-slide-up shadow-md">
+            <div className="flex items-center justify-between">
+              <h4 className="text-xs font-bold text-paper-ink dark:text-night-text flex items-center gap-1.5">
+                <Plus className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Add Custom Unit to {currentSubject.name}</span>
+              </h4>
+              <button type="button" onClick={() => setIsAddingUnit(false)} className="text-paper-muted hover:text-paper-ink">
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div>
+                <label className="block text-[11px] font-bold text-paper-muted dark:text-night-muted mb-1">Unit Label</label>
                 <input
                   type="text"
-                  required
-                  placeholder="e.g. Continuous Distribution, Central Limit Theorem..."
-                  value={newUnitTitle}
-                  onChange={e => setNewUnitTitle(e.target.value)}
-                  className="flex-1 px-3.5 py-2 rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
+                  placeholder="e.g. Unit 3 or Module 1"
+                  value={newUnitLabel}
+                  onChange={e => setNewUnitLabel(e.target.value)}
+                  className="w-full px-3.5 py-2 rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
                 />
-                <button
-                  type="submit"
-                  className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold btn-tactile shadow-sm shrink-0"
-                >
-                  Add Unit
-                </button>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="block text-[11px] font-bold text-paper-muted dark:text-night-muted mb-1">Unit Title</label>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Continuous Distribution, Central Limit Theorem..."
+                    value={newUnitTitle}
+                    onChange={e => setNewUnitTitle(e.target.value)}
+                    className="flex-1 px-3.5 py-2 rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
+                  />
+                  <button
+                    type="submit"
+                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold btn-tactile shadow-sm shrink-0"
+                  >
+                    Add Unit
+                  </button>
+                </div>
               </div>
             </div>
-          </div>
-        </form>
-      )}
-
-      {/* Units List */}
-      <div className="space-y-6">
-        {(currentSubject.units || []).length === 0 && (
-          <div className="p-8 rounded-3xl bg-paper-card dark:bg-night-card border border-dashed border-paper-border dark:border-night-border text-center space-y-3">
-            <BookOpen className="w-8 h-8 text-paper-muted dark:text-night-muted mx-auto opacity-50" />
-            <h4 className="text-base font-bold text-paper-ink dark:text-night-text">No units yet</h4>
-            <p className="text-xs text-paper-muted dark:text-night-muted max-w-sm mx-auto">
-              Add your first unit to begin organizing syllabus topics, lecture videos, and notes.
-            </p>
-            <button
-              onClick={() => setIsAddingUnit(true)}
-              className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold btn-tactile inline-flex items-center gap-1.5"
-            >
-              <Plus className="w-4 h-4" />
-              <span>Add Your First Unit</span>
-            </button>
-          </div>
+          </form>
         )}
 
-        {(currentSubject.units || []).map((unit, unitIdx) => {
-          const unitTopics = subjectTopics.filter(t => t.unitId === unit.id || (!t.unitId && t.unitNumber === unit.unit));
-          const unitCompleted = unitTopics.filter(t => t.completed).length;
-          const unitPercent = unitTopics.length > 0 ? Math.round((unitCompleted / unitTopics.length) * 100) : 0;
-          const isAddingToThisUnit = isAddingTopicUnitId === unit.id;
-          const isEditingThisUnit = editingUnitId === unit.id;
+        {/* Units List */}
+        <div className="space-y-6">
+          {(currentSubject.units || []).length === 0 && (
+            <div className="p-8 rounded-3xl bg-paper-card dark:bg-night-card border border-dashed border-paper-border dark:border-night-border text-center space-y-3">
+              <BookOpen className="w-8 h-8 text-paper-muted dark:text-night-muted mx-auto opacity-50" />
+              <h4 className="text-base font-bold text-paper-ink dark:text-night-text">No units yet</h4>
+              <p className="text-xs text-paper-muted dark:text-night-muted max-w-sm mx-auto">
+                Add your first unit to begin organizing syllabus topics, lecture videos, and notes.
+              </p>
+              <button
+                onClick={() => setIsAddingUnit(true)}
+                className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold btn-tactile inline-flex items-center gap-1.5"
+              >
+                <Plus className="w-4 h-4" />
+                <span>Add Your First Unit</span>
+              </button>
+            </div>
+          )}
 
-          const unitDisplayName = formatUnitDisplayName(unit);
-          const unitNotesCount = subjectFiles.filter(f => f.unitId === unit.id).length;
+          {(currentSubject.units || []).map((unit, unitIdx) => {
+            const unitTopics = subjectTopics.filter(t => t.unitId === unit.id || (!t.unitId && t.unitNumber === unit.unit));
+            const unitCompleted = unitTopics.filter(t => t.completed).length;
+            const unitPercent = unitTopics.length > 0 ? Math.round((unitCompleted / unitTopics.length) * 100) : 0;
+            const isAddingToThisUnit = isAddingTopicUnitId === unit.id;
+            const isEditingThisUnit = editingUnitId === unit.id;
 
-          return (
-            <div 
-              key={unit.id}
-              id={`unit-${unit.id}`}
-              className="p-5 sm:p-6 rounded-3xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border shadow-paper-card dark:shadow-night-card space-y-4"
-              style={{ borderLeft: `5px solid ${currentSubject.accentColor}` }}
-            >
-              {/* Unit Card Header */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-night-border">
-                
-                {isEditingThisUnit ? (
-                  <form 
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      handleRenameUnitSubmit(unit.id, e);
-                    }} 
-                    className="flex items-center gap-2 flex-1 flex-wrap"
-                  >
-                    <input
-                      type="text"
-                      placeholder="Unit Label"
-                      value={editingUnitLabel}
-                      onChange={(e) => setEditingUnitLabel(e.target.value)}
-                      className="w-24 px-3 py-1.5 text-xs font-bold rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
-                    />
-                    <input
-                      type="text"
-                      placeholder="Unit Title"
-                      value={editingUnitTitle}
-                      onChange={(e) => setEditingUnitTitle(e.target.value)}
-                      autoFocus
-                      required
-                      className="flex-1 min-w-[200px] px-3 py-1.5 text-xs font-bold rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
-                    />
-                    <button type="submit" className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg">Save</button>
-                    <button type="button" onClick={() => setEditingUnitId(null)} className="px-2 py-1.5 text-xs text-paper-muted">Cancel</button>
-                  </form>
-                ) : (
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h4 className="text-base font-bold text-paper-ink dark:text-night-text">
-                          {unitDisplayName}
-                        </h4>
-                        
-                        {/* Unit Edit / Rename Button */}
-                        {onRenameUnit && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingUnitId(unit.id);
-                              setEditingUnitLabel(unit.unitLabel || `Unit ${unit.unit || unitIdx + 1}`);
-                              setEditingUnitTitle(unit.title || '');
-                            }}
-                            className="p-1 rounded text-paper-muted hover:text-paper-ink dark:text-night-muted"
-                            title="Rename unit"
-                          >
-                            <Edit2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
+            const unitDisplayName = formatUnitDisplayName(unit);
+            const unitNotesCount = subjectFiles.filter(f => f.unitId === unit.id).length;
 
-                        {/* Reorder Up / Down Controls (Mobile friendly) */}
-                        {onReorderUnit && (
-                          <div className="flex items-center gap-0.5">
-                            <button
-                              type="button"
-                              disabled={unitIdx === 0}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onReorderUnit(currentSubject.id, unit.id, 'up');
-                              }}
-                              className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-30 disabled:cursor-not-allowed"
-                              title="Move unit up"
-                            >
-                              <ArrowUp className="w-3.5 h-3.5" />
-                            </button>
-                            <button
-                              type="button"
-                              disabled={unitIdx === (currentSubject.units?.length || 0) - 1}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onReorderUnit(currentSubject.id, unit.id, 'down');
-                              }}
-                              className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-30 disabled:cursor-not-allowed"
-                              title="Move unit down"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-                        )}
+            return (
+              <div
+                key={unit.id}
+                id={`unit-${unit.id}`}
+                className="p-5 sm:p-6 rounded-3xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border shadow-paper-card dark:shadow-night-card space-y-4"
+                style={{ borderLeft: `5px solid ${currentSubject.accentColor}` }}
+              >
+                {/* Unit Card Header */}
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-paper-border dark:border-night-border">
 
-                        {/* Delete Unit */}
-                        {onDeleteUnit && (
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setUnitToDelete({ id: unit.id, name: unitDisplayName });
-                            }}
-                            className="p-1 rounded text-paper-muted hover:text-rose-500"
-                            title="Delete unit"
-                          >
-                            <Trash2 className="w-3.5 h-3.5" />
-                          </button>
-                        )}
-                      </div>
-
-                      <span className="text-[11px] text-paper-muted dark:text-night-muted font-mono">
-                        {unitCompleted} of {unitTopics.length} topics finished ({unitPercent}%)
-                      </span>
-                    </div>
-                  </div>
-                )}
-
-                {/* + Add Topic Button */}
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setIsAddingTopicUnitId(isAddingToThisUnit ? null : unit.id);
-                  }}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border hover:border-emerald-500 text-paper-ink dark:text-night-text flex items-center gap-1.5 btn-tactile self-start sm:self-auto shrink-0"
-                >
-                  <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  <span>+ Add Topic</span>
-                </button>
-              </div>
-
-              {/* Inline Form to Add Topic */}
-              {isAddingToThisUnit && (
-                <form 
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    handleCreateTopic(unit, e);
-                  }} 
-                  className="p-4 rounded-2xl bg-paper-cardElevated dark:bg-night-cardElevated border border-emerald-500/30 space-y-3 animate-fade-slide-up"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-paper-ink dark:text-night-text">
-                      Add Topic to {unitDisplayName}
-                    </span>
-                    <button type="button" onClick={() => setIsAddingTopicUnitId(null)} className="text-paper-muted hover:text-paper-ink">
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-
-                  <div className="space-y-2">
-                    <div className="flex flex-col sm:flex-row gap-2.5">
+                  {isEditingThisUnit ? (
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        e.stopPropagation();
+                        handleRenameUnitSubmit(unit.id, e);
+                      }}
+                      className="flex items-center gap-2 flex-1 flex-wrap"
+                    >
                       <input
                         type="text"
-                        required
-                        placeholder="Topic title (e.g. Banker's Algorithm Safe Sequences)..."
-                        value={newTopicTitle}
-                        onChange={e => setNewTopicTitle(e.target.value)}
-                        className="flex-1 px-3.5 py-2 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
+                        placeholder="Unit Label"
+                        value={editingUnitLabel}
+                        onChange={(e) => setEditingUnitLabel(e.target.value)}
+                        className="w-24 px-3 py-1.5 text-xs font-bold rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
                       />
+                      <input
+                        type="text"
+                        placeholder="Unit Title"
+                        value={editingUnitTitle}
+                        onChange={(e) => setEditingUnitTitle(e.target.value)}
+                        autoFocus
+                        required
+                        className="flex-1 min-w-[200px] px-3 py-1.5 text-xs font-bold rounded-xl bg-paper-cardElevated dark:bg-night-cardElevated border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
+                      />
+                      <button type="submit" className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg">Save</button>
+                      <button type="button" onClick={() => setEditingUnitId(null)} className="px-2 py-1.5 text-xs text-paper-muted">Cancel</button>
+                    </form>
+                  ) : (
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <h4 className="text-base font-bold text-paper-ink dark:text-night-text">
+                            {unitDisplayName}
+                          </h4>
 
-                      {/* Mastery Selector */}
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={() => setNewTopicMastery('weak')}
-                          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${newTopicMastery === 'weak' ? 'bg-rose-600 text-white' : 'bg-paper-card dark:bg-night-card text-rose-600'}`}
-                        >
-                          Weak
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setNewTopicMastery('okay')}
-                          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${newTopicMastery === 'okay' ? 'bg-amber-600 text-white' : 'bg-paper-card dark:bg-night-card text-amber-600'}`}
-                        >
-                          Okay
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setNewTopicMastery('strong')}
-                          className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${newTopicMastery === 'strong' ? 'bg-emerald-600 text-white' : 'bg-paper-card dark:bg-night-card text-emerald-600'}`}
-                        >
-                          Strong
-                        </button>
-                      </div>
-                    </div>
-
-                    {/* Optional YouTube Video link */}
-                    <div className="flex gap-2">
-                      <div className="relative flex-1">
-                        <Video className="w-3.5 h-3.5 text-paper-muted absolute left-3 top-2.5" />
-                        <input
-                          type="url"
-                          placeholder="Optional YouTube Video link (e.g. https://youtube.com/watch?v=...)"
-                          value={newTopicVideoUrl}
-                          onChange={e => setNewTopicVideoUrl(e.target.value)}
-                          className="w-full pl-8 pr-3.5 py-2 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
-                        />
-                      </div>
-                      <button
-                        type="submit"
-                        className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold btn-tactile shadow-sm shrink-0"
-                      >
-                        Save Topic
-                      </button>
-                    </div>
-                  </div>
-                </form>
-              )}
-
-              {/* Topics List with Reordering (Drag and drop + Up/Down) & Edit (Requirement 7 & 8) */}
-              <div className="space-y-2.5">
-                {unitTopics.map((topic, tIdx) => {
-                  const videosList = topic.videoUrls || [];
-                  const isAddingVideo = addingVideoTopicId === topic.id;
-                  const isHighlighted = highlightedTopicId === topic.id;
-                  const isEditingThisTopic = editingTopicId === topic.id;
-
-                  return (
-                    <div 
-                      key={topic.id}
-                      id={`topic-${topic.id}`}
-                      draggable
-                      onDragStart={(e) => {
-                        e.dataTransfer.setData('text/plain', topic.id);
-                        setDraggedTopicId(topic.id);
-                      }}
-                      onDragOver={(e) => e.preventDefault()}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        handleTopicDrop(topic.id, unit.id);
-                      }}
-                      className={`p-3.5 rounded-2xl border transition-all flex flex-col gap-2 group ${
-                        isHighlighted
-                          ? 'ring-2 ring-emerald-500 bg-emerald-500/15 border-emerald-500 shadow-md shadow-emerald-500/20'
-                          : topic.completed
-                          ? 'bg-emerald-500/5 border-emerald-500/20 opacity-80'
-                          : 'bg-paper-cardElevated dark:bg-night-cardElevated border-paper-border dark:border-night-border hover:border-emerald-500/50'
-                      }`}
-                    >
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                        {/* Checkbox + Title / Edit Form */}
-                        <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
-                          {/* Drag Handle & Reorder Up / Down buttons (Requirement 8) */}
-                          <div className="flex items-center gap-0.5 text-paper-muted shrink-0 mt-0.5 sm:mt-0">
-                            <span className="cursor-grab active:cursor-grabbing p-1 hover:text-paper-ink hidden sm:inline" title="Drag to reorder">
-                              <GripVertical className="w-3.5 h-3.5" />
-                            </span>
+                          {/* Unit Edit / Rename Button */}
+                          {onRenameUnit && (
                             <button
                               type="button"
-                              disabled={tIdx === 0}
                               onClick={(e) => {
                                 e.stopPropagation();
-                                handleMoveTopic(unit.id, topic.id, 'up');
+                                setEditingUnitId(unit.id);
+                                setEditingUnitLabel(unit.unitLabel || `Unit ${unit.unit || unitIdx + 1}`);
+                                setEditingUnitTitle(unit.title || '');
                               }}
-                              className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-20 disabled:cursor-not-allowed"
-                              title="Move topic up"
+                              className="p-1 rounded text-paper-muted hover:text-paper-ink dark:text-night-muted"
+                              title="Rename unit"
                             >
-                              <ArrowUp className="w-3.5 h-3.5" />
+                              <Edit2 className="w-3.5 h-3.5" />
                             </button>
-                            <button
-                              type="button"
-                              disabled={tIdx === unitTopics.length - 1}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                handleMoveTopic(unit.id, topic.id, 'down');
-                              }}
-                              className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-20 disabled:cursor-not-allowed"
-                              title="Move topic down"
-                            >
-                              <ArrowDown className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
+                          )}
 
-                          {/* Checkbox */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onToggleTopicCompleted(topic.id, unit.id, currentSubject.id);
-                            }}
-                            className="p-1 mt-0.5 sm:mt-0 text-paper-muted hover:text-emerald-600 dark:text-night-muted dark:hover:text-emerald-400 transition-colors btn-tactile shrink-0"
-                            title={topic.completed ? 'Mark uncompleted' : 'Mark completed'}
-                          >
-                            {topic.completed ? (
-                              <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
-                            ) : (
-                              <Circle className="w-5 h-5 text-paper-muted dark:text-night-muted" />
-                            )}
-                          </button>
-
-                          {/* Inline Edit Form OR Wrapped Topic Title (Requirement 7 & 9) */}
-                          {isEditingThisTopic ? (
-                            <form 
-                              onSubmit={(e) => {
-                                e.preventDefault();
-                                e.stopPropagation();
-                                handleEditTopicSubmit(topic.id, unit.id, e);
-                              }} 
-                              className="flex items-center gap-2 flex-1 min-w-0"
-                            >
-                              <input
-                                type="text"
-                                value={editingTopicTitle}
-                                onChange={(e) => setEditingTopicTitle(e.target.value)}
-                                autoFocus
-                                required
-                                className="flex-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-paper-card dark:bg-night-card border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
-                              />
-                              <button type="submit" onClick={(e) => e.stopPropagation()} className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg shadow-sm">Save</button>
-                              <button type="button" onClick={(e) => { e.stopPropagation(); setEditingTopicId(null); }} className="px-2 py-1.5 text-xs text-paper-muted">Cancel</button>
-                            </form>
-                          ) : (
-                            <div className="flex flex-col flex-1 min-w-0">
-                              <span 
-                                title={topic.title}
-                                className={`text-xs font-bold whitespace-normal break-words select-text leading-snug ${
-                                  topic.completed 
-                                    ? 'line-through text-paper-muted dark:text-night-muted' 
-                                    : 'text-paper-ink dark:text-night-text'
-                                }`}
+                          {/* Reorder Up / Down Controls (Mobile friendly) */}
+                          {onReorderUnit && (
+                            <div className="flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={unitIdx === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onReorderUnit(currentSubject.id, unit.id, 'up');
+                                }}
+                                className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-30 disabled:cursor-not-allowed"
+                                title="Move unit up"
                               >
-                                {topic.title}
-                              </span>
-
-                              {/* Topic Row Resource Icons (Requirement 14: Videos, Notes/Files, PYQs) */}
-                              <div className="flex items-center gap-3 mt-1 text-[10px] text-paper-muted dark:text-night-muted">
-                                <span className="flex items-center gap-1" title={`${videosList.length} Video(s)`}>
-                                  <Video className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
-                                  <span>{videosList.length}</span>
-                                </span>
-                                <span className="flex items-center gap-1" title={`${unitNotesCount} Notes & Files in unit`}>
-                                  <FileText className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-                                  <span>{unitNotesCount}</span>
-                                </span>
-                                <span className="flex items-center gap-1" title={`${topic.pyqCount || 0} PYQ(s)`}>
-                                  <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400" />
-                                  <span>{topic.pyqCount || 0}</span>
-                                </span>
-                              </div>
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={unitIdx === (currentSubject.units?.length || 0) - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onReorderUnit(currentSubject.id, unit.id, 'down');
+                                }}
+                                className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-30 disabled:cursor-not-allowed"
+                                title="Move unit down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
                             </div>
+                          )}
+
+                          {/* Delete Unit */}
+                          {onDeleteUnit && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setUnitToDelete({ id: unit.id, name: unitDisplayName });
+                              }}
+                              className="p-1 rounded text-paper-muted hover:text-rose-500"
+                              title="Delete unit"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
                           )}
                         </div>
 
-                        {/* Mastery Tags & Actions */}
-                        <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
-                          
-                          {/* Weak / Okay / Strong Pills */}
-                          <div className="flex items-center gap-1 p-1 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-[10px] font-bold">
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSetTopicMastery(topic.id, 'weak', unit.id, currentSubject.id);
-                              }}
-                              className={`px-2 py-0.5 rounded-md transition-all ${
-                                topic.mastery === 'weak'
-                                  ? 'bg-rose-600 text-white shadow-xs'
-                                  : 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
-                              }`}
-                              title="Mark as Weak"
-                            >
-                              Weak
-                            </button>
+                        <span className="text-[11px] text-paper-muted dark:text-night-muted font-mono">
+                          {unitCompleted} of {unitTopics.length} topics finished ({unitPercent}%)
+                        </span>
+                      </div>
+                    </div>
+                  )}
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSetTopicMastery(topic.id, 'okay', unit.id, currentSubject.id);
-                              }}
-                              className={`px-2 py-0.5 rounded-md transition-all ${
-                                topic.mastery === 'okay'
-                                  ? 'bg-amber-600 text-white shadow-xs'
-                                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
-                              }`}
-                              title="Mark as Okay"
-                            >
-                              Okay
-                            </button>
+                  {/* + Add Topic Button */}
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setIsAddingTopicUnitId(isAddingToThisUnit ? null : unit.id);
+                    }}
+                    className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-paper-cardElevated dark:bg-night-cardElevated border border-paper-border dark:border-night-border hover:border-emerald-500 text-paper-ink dark:text-night-text flex items-center gap-1.5 btn-tactile self-start sm:self-auto shrink-0"
+                  >
+                    <Plus className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>+ Add Topic</span>
+                  </button>
+                </div>
 
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                onSetTopicMastery(topic.id, 'strong', unit.id, currentSubject.id);
-                              }}
-                              className={`px-2 py-0.5 rounded-md transition-all ${
-                                topic.mastery === 'strong'
-                                  ? 'bg-emerald-600 text-white shadow-xs'
-                                  : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
-                              }`}
-                              title="Mark as Strong"
-                            >
-                              Strong
-                            </button>
-                          </div>
+                {/* Inline Form to Add Topic */}
+                {isAddingToThisUnit && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      handleCreateTopic(unit, e);
+                    }}
+                    className="p-4 rounded-2xl bg-paper-cardElevated dark:bg-night-cardElevated border border-emerald-500/30 space-y-3 animate-fade-slide-up"
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-paper-ink dark:text-night-text">
+                        Add Topic to {unitDisplayName}
+                      </span>
+                      <button type="button" onClick={() => setIsAddingTopicUnitId(null)} className="text-paper-muted hover:text-paper-ink">
+                        <X className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
 
-                          {/* Edit Topic Name Button (Requirement 7) */}
+                    <div className="space-y-2">
+                      <div className="flex flex-col sm:flex-row gap-2.5">
+                        <input
+                          type="text"
+                          required
+                          placeholder="Topic title (e.g. Banker's Algorithm Safe Sequences)..."
+                          value={newTopicTitle}
+                          onChange={e => setNewTopicTitle(e.target.value)}
+                          className="flex-1 px-3.5 py-2 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
+                        />
+
+                        {/* Mastery Selector */}
+                        <div className="flex items-center gap-1">
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setEditingTopicId(topic.id);
-                              setEditingTopicTitle(topic.title);
-                            }}
-                            className="p-1.5 text-paper-muted hover:text-paper-ink dark:text-night-muted dark:hover:text-night-text rounded-lg hover:bg-paper-card dark:hover:bg-night-card transition-colors"
-                            title="Edit topic name"
+                            onClick={() => setNewTopicMastery('weak')}
+                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${newTopicMastery === 'weak' ? 'bg-rose-600 text-white' : 'bg-paper-card dark:bg-night-card text-rose-600'}`}
                           >
-                            <Edit2 className="w-3.5 h-3.5" />
+                            Weak
                           </button>
-
-                          {/* + Attach Video Button */}
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setAddingVideoTopicId(isAddingVideo ? null : topic.id);
-                            }}
-                            className="p-1.5 text-paper-muted hover:text-emerald-600 dark:text-night-muted dark:hover:text-emerald-400 rounded-lg hover:bg-paper-card dark:hover:bg-night-card transition-colors flex items-center gap-1 text-[11px] font-semibold"
-                            title="Attach YouTube video to topic"
+                            onClick={() => setNewTopicMastery('okay')}
+                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${newTopicMastery === 'okay' ? 'bg-amber-600 text-white' : 'bg-paper-card dark:bg-night-card text-amber-600'}`}
                           >
-                            <Video className="w-3.5 h-3.5" />
-                            <span className="hidden sm:inline">+ Video</span>
+                            Okay
                           </button>
-
-                          {/* Delete Topic Button with Confirmation (Requirement 7 & 12) */}
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setTopicToDelete({
-                                ...topic,
-                                unitId: topic.unitId || unit.id,
-                                subjectId: topic.subjectId || currentSubject.id
-                              });
-                            }}
-                            className="p-1.5 text-paper-muted hover:text-rose-600 dark:text-night-muted dark:hover:text-rose-400 rounded-lg hover:bg-paper-card dark:hover:bg-night-card transition-colors opacity-70 group-hover:opacity-100"
-                            title="Delete topic"
+                            onClick={() => setNewTopicMastery('strong')}
+                            className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold ${newTopicMastery === 'strong' ? 'bg-emerald-600 text-white' : 'bg-paper-card dark:bg-night-card text-emerald-600'}`}
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            Strong
                           </button>
                         </div>
                       </div>
 
-                      {/* Attached YouTube Video Links for this topic */}
-                      {videosList.length > 0 && (
-                        <div className="flex items-center gap-1.5 flex-wrap pl-8 pt-1">
-                          {videosList.map((url, vIdx) => {
-                            const ytId = extractYoutubeId(url);
-                            return (
-                              <div
-                                key={vIdx}
-                                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold group/video"
-                              >
-                                <button
-                                  type="button"
-                                  onClick={() => setActiveVideoModalUrl(url)}
-                                  className="flex items-center gap-1 hover:underline"
-                                  title="Watch Video"
-                                >
-                                  <Play className="w-3 h-3 fill-current" />
-                                  <span>Video {vIdx + 1} {ytId ? `(${ytId.slice(0, 5)}...)` : ''}</span>
-                                </button>
-
-                                <a
-                                  href={url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="p-0.5 text-paper-muted hover:text-paper-ink"
-                                  title="Open in new YouTube tab"
-                                >
-                                  <ExternalLink className="w-2.5 h-2.5" />
-                                </a>
-
-                                {onRemoveTopicVideo && (
-                                  <button
-                                    type="button"
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onRemoveTopicVideo(topic.id, url);
-                                    }}
-                                    className="p-0.5 text-paper-muted hover:text-rose-500"
-                                    title="Remove this video link"
-                                  >
-                                    <X className="w-2.5 h-2.5" />
-                                  </button>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                      )}
-
-                      {/* Inline Form to add another YouTube link to this topic */}
-                      {isAddingVideo && (
-                        <form
-                          onSubmit={(e) => {
-                            e.preventDefault();
-                            e.stopPropagation();
-                            handleAddVideoToTopicSubmit(topic.id, e);
-                          }}
-                          className="flex items-center gap-2 pl-8 pt-1 animate-fade-slide-up"
-                        >
+                      {/* Optional YouTube Video link */}
+                      <div className="flex gap-2">
+                        <div className="relative flex-1">
+                          <Video className="w-3.5 h-3.5 text-paper-muted absolute left-3 top-2.5" />
                           <input
                             type="url"
-                            required
-                            placeholder="Paste YouTube link (https://youtube.com/watch?v=...)"
-                            value={videoUrlInput}
-                            onChange={(e) => setVideoUrlInput(e.target.value)}
-                            autoFocus
-                            className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-paper-card dark:bg-night-card border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
+                            placeholder="Optional YouTube Video link (e.g. https://youtube.com/watch?v=...)"
+                            value={newTopicVideoUrl}
+                            onChange={e => setNewTopicVideoUrl(e.target.value)}
+                            className="w-full pl-8 pr-3.5 py-2 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-xs text-paper-ink dark:text-night-text focus:outline-none focus:border-emerald-500 font-medium"
                           />
-                          <button
-                            type="submit"
-                            className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg shadow-sm"
-                          >
-                            Attach
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setAddingVideoTopicId(null)}
-                            className="px-2 py-1.5 text-xs text-paper-muted"
-                          >
-                            Cancel
-                          </button>
-                        </form>
-                      )}
-
+                        </div>
+                        <button
+                          type="submit"
+                          className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-bold btn-tactile shadow-sm shrink-0"
+                        >
+                          Save Topic
+                        </button>
+                      </div>
                     </div>
-                  );
-                })}
-
-                {unitTopics.length === 0 && (
-                  <div className="text-center py-6 text-xs text-paper-muted dark:text-night-muted italic border border-dashed border-paper-border dark:border-night-border rounded-2xl">
-                    No topics yet. Add your first topic using "+ Add Topic" above.
-                  </div>
+                  </form>
                 )}
+
+                {/* Topics List with Reordering (Drag and drop + Up/Down) & Edit (Requirement 7 & 8) */}
+                <div className="space-y-2.5">
+                  {unitTopics.map((topic, tIdx) => {
+                    const videosList = topic.videoUrls || [];
+                    const isAddingVideo = addingVideoTopicId === topic.id;
+                    const isHighlighted = highlightedTopicId === topic.id;
+                    const isEditingThisTopic = editingTopicId === topic.id;
+
+                    return (
+                      <div
+                        key={topic.id}
+                        id={`topic-${topic.id}`}
+                        draggable
+                        onDragStart={(e) => {
+                          e.dataTransfer.setData('text/plain', topic.id);
+                          setDraggedTopicId(topic.id);
+                        }}
+                        onDragOver={(e) => e.preventDefault()}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          handleTopicDrop(topic.id, unit.id);
+                        }}
+                        className={`p-3.5 rounded-2xl border transition-all flex flex-col gap-2 group ${isHighlighted
+                          ? 'ring-2 ring-emerald-500 bg-emerald-500/15 border-emerald-500 shadow-md shadow-emerald-500/20'
+                          : topic.completed
+                            ? 'bg-emerald-500/5 border-emerald-500/20 opacity-80'
+                            : 'bg-paper-cardElevated dark:bg-night-cardElevated border-paper-border dark:border-night-border hover:border-emerald-500/50'
+                          }`}
+                      >
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                          {/* Checkbox + Title / Edit Form */}
+                          <div className="flex items-start sm:items-center gap-2.5 flex-1 min-w-0">
+                            {/* Drag Handle & Reorder Up / Down buttons (Requirement 8) */}
+                            <div className="flex items-center gap-0.5 text-paper-muted shrink-0 mt-0.5 sm:mt-0">
+                              <span className="cursor-grab active:cursor-grabbing p-1 hover:text-paper-ink hidden sm:inline" title="Drag to reorder">
+                                <GripVertical className="w-3.5 h-3.5" />
+                              </span>
+                              <button
+                                type="button"
+                                disabled={tIdx === 0}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveTopic(unit.id, topic.id, 'up');
+                                }}
+                                className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-20 disabled:cursor-not-allowed"
+                                title="Move topic up"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={tIdx === unitTopics.length - 1}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleMoveTopic(unit.id, topic.id, 'down');
+                                }}
+                                className="p-1 rounded text-paper-muted hover:text-paper-ink disabled:opacity-20 disabled:cursor-not-allowed"
+                                title="Move topic down"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+
+                            {/* Checkbox */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onToggleTopicCompleted(topic.id, unit.id, currentSubject.id);
+                              }}
+                              className="p-1 mt-0.5 sm:mt-0 text-paper-muted hover:text-emerald-600 dark:text-night-muted dark:hover:text-emerald-400 transition-colors btn-tactile shrink-0"
+                              title={topic.completed ? 'Mark uncompleted' : 'Mark completed'}
+                            >
+                              {topic.completed ? (
+                                <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400" />
+                              ) : (
+                                <Circle className="w-5 h-5 text-paper-muted dark:text-night-muted" />
+                              )}
+                            </button>
+
+                            {/* Inline Edit Form OR Wrapped Topic Title (Requirement 7 & 9) */}
+                            {isEditingThisTopic ? (
+                              <form
+                                onSubmit={(e) => {
+                                  e.preventDefault();
+                                  e.stopPropagation();
+                                  handleEditTopicSubmit(topic.id, unit.id, e);
+                                }}
+                                className="flex items-center gap-2 flex-1 min-w-0"
+                              >
+                                <input
+                                  type="text"
+                                  value={editingTopicTitle}
+                                  onChange={(e) => setEditingTopicTitle(e.target.value)}
+                                  autoFocus
+                                  required
+                                  className="flex-1 px-3 py-1.5 text-xs font-bold rounded-xl bg-paper-card dark:bg-night-card border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
+                                />
+                                <button type="submit" onClick={(e) => e.stopPropagation()} className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg shadow-sm">Save</button>
+                                <button type="button" onClick={(e) => { e.stopPropagation(); setEditingTopicId(null); }} className="px-2 py-1.5 text-xs text-paper-muted">Cancel</button>
+                              </form>
+                            ) : (
+                              <div className="flex flex-col flex-1 min-w-0">
+                                <span
+                                  title={topic.title}
+                                  className={`text-xs font-bold whitespace-normal break-words select-text leading-snug ${topic.completed
+                                    ? 'line-through text-paper-muted dark:text-night-muted'
+                                    : 'text-paper-ink dark:text-night-text'
+                                    }`}
+                                >
+                                  {topic.title}
+                                </span>
+
+                                {/* Topic Row Resource Icons (Requirement 14: Videos, Notes/Files, PYQs) */}
+                                <div className="flex items-center gap-3 mt-1 text-[10px] text-paper-muted dark:text-night-muted">
+                                  <span className="flex items-center gap-1" title={`${videosList.length} Video(s)`}>
+                                    <Video className="w-3 h-3 text-cyan-600 dark:text-cyan-400" />
+                                    <span>{videosList.length}</span>
+                                  </span>
+                                  <span className="flex items-center gap-1" title={`${unitNotesCount} Notes & Files in unit`}>
+                                    <FileText className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                                    <span>{unitNotesCount}</span>
+                                  </span>
+                                  <span className="flex items-center gap-1" title={`${topic.pyqCount || 0} PYQ(s)`}>
+                                    <Flame className="w-3 h-3 text-amber-600 dark:text-amber-400" />
+                                    <span>{topic.pyqCount || 0}</span>
+                                  </span>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Mastery Tags & Actions */}
+                          <div className="flex items-center gap-1.5 self-end sm:self-center shrink-0">
+
+                            {/* Weak / Okay / Strong Pills */}
+                            <div className="flex items-center gap-1 p-1 rounded-xl bg-paper-card dark:bg-night-card border border-paper-border dark:border-night-border text-[10px] font-bold">
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSetTopicMastery(topic.id, 'weak', unit.id, currentSubject.id);
+                                }}
+                                className={`px-2 py-0.5 rounded-md transition-all ${topic.mastery === 'weak'
+                                  ? 'bg-rose-600 text-white shadow-xs'
+                                  : 'text-rose-600 dark:text-rose-400 hover:bg-rose-500/10'
+                                  }`}
+                                title="Mark as Weak"
+                              >
+                                Weak
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSetTopicMastery(topic.id, 'okay', unit.id, currentSubject.id);
+                                }}
+                                className={`px-2 py-0.5 rounded-md transition-all ${topic.mastery === 'okay'
+                                  ? 'bg-amber-600 text-white shadow-xs'
+                                  : 'text-amber-600 dark:text-amber-400 hover:bg-amber-500/10'
+                                  }`}
+                                title="Mark as Okay"
+                              >
+                                Okay
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  onSetTopicMastery(topic.id, 'strong', unit.id, currentSubject.id);
+                                }}
+                                className={`px-2 py-0.5 rounded-md transition-all ${topic.mastery === 'strong'
+                                  ? 'bg-emerald-600 text-white shadow-xs'
+                                  : 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-500/10'
+                                  }`}
+                                title="Mark as Strong"
+                              >
+                                Strong
+                              </button>
+                            </div>
+
+                            {/* Edit Topic Name Button (Requirement 7) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setEditingTopicId(topic.id);
+                                setEditingTopicTitle(topic.title);
+                              }}
+                              className="p-1.5 text-paper-muted hover:text-paper-ink dark:text-night-muted dark:hover:text-night-text rounded-lg hover:bg-paper-card dark:hover:bg-night-card transition-colors"
+                              title="Edit topic name"
+                            >
+                              <Edit2 className="w-3.5 h-3.5" />
+                            </button>
+
+                            {/* + Attach Video Button */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setAddingVideoTopicId(isAddingVideo ? null : topic.id);
+                              }}
+                              className="p-1.5 text-paper-muted hover:text-emerald-600 dark:text-night-muted dark:hover:text-emerald-400 rounded-lg hover:bg-paper-card dark:hover:bg-night-card transition-colors flex items-center gap-1 text-[11px] font-semibold"
+                              title="Attach YouTube video to topic"
+                            >
+                              <Video className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">+ Video</span>
+                            </button>
+
+                            {/* Delete Topic Button with Confirmation (Requirement 7 & 12) */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                setTopicToDelete({
+                                  ...topic,
+                                  unitId: topic.unitId || unit.id,
+                                  subjectId: topic.subjectId || currentSubject.id
+                                });
+                              }}
+                              className="p-1.5 text-paper-muted hover:text-rose-600 dark:text-night-muted dark:hover:text-rose-400 rounded-lg hover:bg-paper-card dark:hover:bg-night-card transition-colors opacity-70 group-hover:opacity-100"
+                              title="Delete topic"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+                        </div>
+
+                        {/* Attached YouTube Video Links for this topic */}
+                        {videosList.length > 0 && (
+                          <div className="flex items-center gap-1.5 flex-wrap pl-8 pt-1">
+                            {videosList.map((url, vIdx) => {
+                              const ytId = extractYoutubeId(url);
+                              return (
+                                <div
+                                  key={vIdx}
+                                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-600 dark:text-emerald-400 text-[11px] font-semibold group/video"
+                                >
+                                  <button
+                                    type="button"
+                                    onClick={() => setActiveVideoModalUrl(url)}
+                                    className="flex items-center gap-1 hover:underline"
+                                    title="Watch Video"
+                                  >
+                                    <Play className="w-3 h-3 fill-current" />
+                                    <span>Video {vIdx + 1} {ytId ? `(${ytId.slice(0, 5)}...)` : ''}</span>
+                                  </button>
+
+                                  <a
+                                    href={url}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="p-0.5 text-paper-muted hover:text-paper-ink"
+                                    title="Open in new YouTube tab"
+                                  >
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+
+                                  {onRemoveTopicVideo && (
+                                    <button
+                                      type="button"
+                                      onClick={(e) => {
+                                        e.stopPropagation();
+                                        onRemoveTopicVideo(topic.id, url);
+                                      }}
+                                      className="p-0.5 text-paper-muted hover:text-rose-500"
+                                      title="Remove this video link"
+                                    >
+                                      <X className="w-2.5 h-2.5" />
+                                    </button>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {/* Inline Form to add another YouTube link to this topic */}
+                        {isAddingVideo && (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              handleAddVideoToTopicSubmit(topic.id, e);
+                            }}
+                            className="flex items-center gap-2 pl-8 pt-1 animate-fade-slide-up"
+                          >
+                            <input
+                              type="url"
+                              required
+                              placeholder="Paste YouTube link (https://youtube.com/watch?v=...)"
+                              value={videoUrlInput}
+                              onChange={(e) => setVideoUrlInput(e.target.value)}
+                              autoFocus
+                              className="flex-1 px-3 py-1.5 text-xs rounded-xl bg-paper-card dark:bg-night-card border border-emerald-500 text-paper-ink dark:text-night-text focus:outline-none"
+                            />
+                            <button
+                              type="submit"
+                              className="px-3 py-1.5 text-xs font-bold bg-emerald-600 text-white rounded-lg shadow-sm"
+                            >
+                              Attach
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setAddingVideoTopicId(null)}
+                              className="px-2 py-1.5 text-xs text-paper-muted"
+                            >
+                              Cancel
+                            </button>
+                          </form>
+                        )}
+
+                      </div>
+                    );
+                  })}
+
+                  {unitTopics.length === 0 && (
+                    <div className="text-center py-6 text-xs text-paper-muted dark:text-night-muted italic border border-dashed border-paper-border dark:border-night-border rounded-2xl">
+                      No topics yet. Add your first topic using "+ Add Topic" above.
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
       </div>
 
       {/* Embedded YouTube Video Modal */}

@@ -116,7 +116,7 @@ export const InstallAppModal: React.FC<InstallAppModalProps> = ({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#121212]/85 backdrop-blur-xs animate-fade-slide-up">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#121212]/90 animate-fade-slide-up">
       <div 
         className="w-full max-w-lg rounded-3xl p-6 sm:p-7 relative border shadow-2xl space-y-6 max-h-[92vh] overflow-y-auto"
         style={{

@@ -16,6 +16,7 @@ import {
   Edit2
 } from 'lucide-react';
 import { ConfirmModal } from './ConfirmModal';
+import { soundEngine } from '../utils/soundEngine';
 
 interface FlashcardsViewProps {
   subjects: SubjectMeta[];
@@ -98,13 +99,16 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
 
       if (e.code === 'Space') {
         e.preventDefault();
+        soundEngine.playPageFlip();
         setIsFlipped(prev => !prev);
       } else if (e.code === 'ArrowRight') {
         e.preventDefault();
+        soundEngine.playPageFlip();
         setIsFlipped(false);
         setCurrentCardIndex(prev => (prev < dueCards.length - 1 ? prev + 1 : 0));
       } else if (e.code === 'ArrowLeft') {
         e.preventDefault();
+        soundEngine.playPageFlip();
         setIsFlipped(false);
         setCurrentCardIndex(prev => (prev > 0 ? prev - 1 : Math.max(0, dueCards.length - 1)));
       } else if (isFlipped) {
@@ -306,7 +310,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
                 style={{ perspective: '1400px' }}
               >
                 <div 
-                  onClick={() => setIsFlipped(!isFlipped)}
+                  onClick={() => { soundEngine.playPageFlip(); setIsFlipped(!isFlipped); }}
                   className="w-full min-h-[360px] sm:min-h-[420px] relative cursor-pointer select-none transition-transform duration-500 ease-out"
                   style={{
                     transformStyle: 'preserve-3d',
@@ -429,7 +433,7 @@ export const FlashcardsView: React.FC<FlashcardsViewProps> = ({
               ) : (
                 <div className="text-center">
                   <button
-                    onClick={() => setIsFlipped(true)}
+                    onClick={() => { soundEngine.playPageFlip(); setIsFlipped(true); }}
                     className="px-6 py-3 rounded-2xl bg-emerald-600 text-white text-xs font-bold btn-tactile shadow-sm inline-flex items-center gap-2"
                   >
                     <RotateCw className="w-4 h-4" />

@@ -21,9 +21,7 @@ import { INITIAL_QUESTIONS } from '../data/pyqData';
 import { 
   STANDARD_CS_SUBJECTS, 
   STANDARD_CS_TOPICS, 
-  STANDARD_CS_PYQS, 
-  STANDARD_FLASHCARDS,
-  findStandardSyllabus 
+  STANDARD_FLASHCARDS
 } from '../data/standardSyllabus';
 
 // 10 Ergonomic Warm Accent Theme Colors (Low Blue-Light, Ambient Room Harmony)
@@ -954,7 +952,7 @@ export const storageService = {
         }
       }
 
-      // 2. If mid-sem and empty, inspect fallback keys to rescue previously entered data
+      // 2. If mid-sem and key doesn't exist yet, inspect legacy fallback keys to rescue previously entered data
       if (activeExam === 'mid-sem') {
         for (const fallbackKey of FALLBACK_KEYS.SUBJECTS) {
           const fallbackData = localStorage.getItem(fallbackKey);
@@ -976,14 +974,7 @@ export const storageService = {
       console.warn('Error reading subjects:', e);
     }
 
-    // Default seed dataset: ensure never empty on clean load
-    if (activeExam === 'mid-sem') {
-      try {
-        this.saveSubjects(DEFAULT_SUBJECTS, 'mid-sem');
-      } catch (e) {}
-      return DEFAULT_SUBJECTS;
-    }
-
+    // Never auto-inject demo subjects on clean or new exam profiles
     return [];
   },
 
@@ -1130,7 +1121,7 @@ export const storageService = {
     this.saveSubjects(subjects, examId);
     // Also remove topics belonging to this unit (strictly scoped to unitId)
     const topics = this.getTopics(undefined, examId).filter(t => t.unitId !== unitId);
-    this.saveTopics(topics, examId);
+    this.saveTopics(topics, examId, true);
     return subjects;
   },
 
@@ -1162,18 +1153,19 @@ export const storageService = {
     return updated;
   },
 
-  deleteSubject(subjectId: string): SubjectMeta[] {
-    const list = this.getSubjects();
+  deleteSubject(subjectId: string, examId?: string): SubjectMeta[] {
+    const activeExam = examId || this.getActiveExam();
+    const list = this.getSubjects(activeExam);
     const updated = list.filter(s => s.id !== subjectId);
-    this.saveSubjects(updated);
+    this.saveSubjects(updated, activeExam);
 
-    // Cascade cleanup
-    this.saveQuestions(this.getQuestions().filter(q => q.subjectId !== subjectId));
-    this.saveTasks(this.getTasks().filter(t => t.subjectId !== subjectId));
-    this.saveVideos(this.getVideos().filter(v => v.subjectId !== subjectId));
-    this.savePdfs(this.getPdfs().filter(p => p.subjectId !== subjectId));
-    this.saveTopics(this.getTopics().filter(t => t.subjectId !== subjectId));
-    this.saveFlashcards(this.getFlashcards().filter(f => f.subjectId !== subjectId));
+    // Cascade cleanup strictly within activeExam
+    this.saveQuestions(this.getQuestions(activeExam).filter(q => q.subjectId !== subjectId), activeExam);
+    this.saveTasks(this.getTasks(activeExam).filter(t => t.subjectId !== subjectId), activeExam);
+    this.saveVideos(this.getVideos(activeExam).filter(v => v.subjectId !== subjectId), activeExam);
+    this.savePdfs(this.getPdfs(activeExam).filter(p => p.subjectId !== subjectId), activeExam);
+    this.saveTopics(this.getTopics(undefined, activeExam).filter(t => t.subjectId !== subjectId), activeExam, true);
+    this.saveFlashcards(this.getFlashcards(undefined, activeExam).filter(f => f.subjectId !== subjectId), activeExam);
     
     return updated;
   },
@@ -1230,8 +1222,9 @@ export const storageService = {
     return updated;
   },
 
-  toggleQuestionMastered(questionId: string): PYQQuestion[] {
-    const list = this.getQuestions();
+  toggleQuestionMastered(questionId: string, examId?: string): PYQQuestion[] {
+    const activeExam = examId || this.getActiveExam();
+    const list = this.getQuestions(activeExam);
     const updated = list.map(q => {
       if (q.id === questionId) {
         return {
@@ -1241,7 +1234,7 @@ export const storageService = {
       }
       return q;
     });
-    this.saveQuestions(updated);
+    this.saveQuestions(updated, activeExam);
     return updated;
   },
 
@@ -1458,15 +1451,18 @@ export const storageService = {
   getPdfs(examId?: string): PdfResource[] {
     const activeExam = examId || this.getActiveExam();
     const key = getExamStorageKey(STORAGE_KEYS.PDFS, activeExam);
+    const DEMO_PDF_IDS = new Set(['pdf-os-1', 'pdf-dbms-1']);
     try {
       const data = localStorage.getItem(key);
       if (data !== null) {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
-          return parsed.map((p: any) => ({
-            ...p,
-            unitId: p.unitId || (p.unit ? `u${p.unit}` : undefined)
-          }));
+          return parsed
+            .filter((p: any) => p && !DEMO_PDF_IDS.has(p.id))
+            .map((p: any) => ({
+              ...p,
+              unitId: p.unitId || undefined
+            }));
         }
       }
 
@@ -1476,8 +1472,9 @@ export const storageService = {
           if (fallbackData) {
             const parsed = JSON.parse(fallbackData);
             if (Array.isArray(parsed) && parsed.length > 0) {
-              this.savePdfs(parsed, 'mid-sem');
-              return parsed;
+              const cleaned = parsed.filter((p: any) => p && !DEMO_PDF_IDS.has(p.id));
+              this.savePdfs(cleaned, 'mid-sem');
+              return cleaned;
             }
           }
         }
@@ -1590,11 +1587,13 @@ export const storageService = {
       } catch (e) {}
     }
 
-    // 2. Load all topics
+    // 2. Load all topics strictly for this exam
     let rawTopics: SyllabusTopic[] = [];
+    let hasSavedKey = false;
     try {
       const data = localStorage.getItem(topicsKey);
-      if (data) {
+      if (data !== null) {
+        hasSavedKey = true;
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
           rawTopics = parsed;
@@ -1602,10 +1601,18 @@ export const storageService = {
       }
     } catch (e) {}
 
-    // If empty on mid-sem, try standard topics
-    if (rawTopics.length === 0 && activeExam === 'mid-sem') {
+    // If key never existed on mid-sem, check legacy fallback only (never inject demo topics)
+    if (!hasSavedKey && activeExam === 'mid-sem') {
       const hydrated = this.hydrateAllSavedData(activeExam);
       rawTopics = hydrated.topics;
+    }
+
+    // Strict exam isolation: if this exam has 0 subjects, it MUST have 0 topics (0% progress)
+    if (subjects.length === 0) {
+      try {
+        localStorage.setItem(topicsKey, JSON.stringify([]));
+      } catch (e) {}
+      return { subjects: [], topics: [] };
     }
 
     const seenTopicIds = new Set<string>();
@@ -1615,7 +1622,11 @@ export const storageService = {
     // Map units for fast lookup: subId -> Map(unitId -> SubjectUnit)
     const subUnitsMap = new Map<string, Map<string, SubjectUnit>>();
     const subUnitsByNumMap = new Map<string, Map<number, SubjectUnit>>();
+    const subjectLookup = new Map<string, string>();
     subjects.forEach(sub => {
+      subjectLookup.set(sub.id.toLowerCase(), sub.id);
+      if (sub.name) subjectLookup.set(sub.name.toLowerCase(), sub.id);
+      if (sub.code) subjectLookup.set(sub.code.toLowerCase(), sub.id);
       const uMap = new Map<string, SubjectUnit>();
       const uNumMap = new Map<number, SubjectUnit>();
       (sub.units || []).forEach(u => {
@@ -1632,7 +1643,11 @@ export const storageService = {
       if (!t || !t.title || !t.title.trim()) return;
 
       const title = t.title.trim();
-      const subId = t.subjectId || (subjects[0]?.id || 'os');
+      const rawSubId = String(t.subjectId || '');
+      const resolvedSubId = subUnitsMap.has(rawSubId) ? rawSubId : subjectLookup.get(rawSubId.toLowerCase());
+      // Drop leaked topics whose subject does not belong to this exam profile
+      if (!resolvedSubId) return;
+      const subId = resolvedSubId;
       const uMap = subUnitsMap.get(subId);
       const uNumMap = subUnitsByNumMap.get(subId);
 
@@ -1782,66 +1797,21 @@ export const storageService = {
       }
     } catch (e) {}
 
-    // 2. Scan ALL localStorage keys matching pyqranker, studyos, exam_hub, creative, pyq
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const k = localStorage.key(i);
-        if (k && /(?:pyqranker|studyos|exam_hub|creative|pyq)/i.test(k) && k !== key) {
-          const val = localStorage.getItem(k);
-          if (val) {
-            try {
-              const parsed = JSON.parse(val);
-              if (Array.isArray(parsed)) {
-                parsed.forEach(t => {
-                  if (t && (t.title || t.topic || (t.mastery && t.subjectId))) {
-                    addRawTopic(t);
-                  }
-                });
-              } else if (parsed && typeof parsed === 'object') {
-                if (Array.isArray(parsed.topics)) {
-                  parsed.topics.forEach((t: any) => addRawTopic(t));
-                }
-              }
-            } catch (e) {}
-          }
-        }
-      }
-    } catch (e) {}
-
-    // 3. Scan known fallback topic keys
-    for (const fbKey of FALLBACK_KEYS.TOPICS) {
-      try {
-        const fbData = localStorage.getItem(fbKey);
-        if (fbData) {
-          const parsed = JSON.parse(fbData);
-          if (Array.isArray(parsed)) {
-            parsed.forEach(t => addRawTopic(t));
-          }
-        }
-      } catch (e) {}
-    }
-
-    // 4. Scan bundled / backup state keys in localStorage
-    const bundleKeys = [
-      'pyq_master_state',
-      'studyos_v1',
-      'studyos_v2',
-      'pyq_full_backup',
-      'pyq_hud_master_backup',
-      'studyos_backup_state'
-    ];
-    for (const bKey of bundleKeys) {
-      try {
-        const bData = localStorage.getItem(bKey);
-        if (bData) {
-          const parsed = JSON.parse(bData);
-          if (parsed && typeof parsed === 'object') {
-            if (Array.isArray(parsed.topics)) {
-              parsed.topics.forEach((t: any) => addRawTopic(t));
+    // 2. Never scan cross-exam localStorage keys; only inspect legacy keys on mid-sem when missing
+    if (activeExam === 'mid-sem' && extractedTopics.length === 0) {
+      // 3. Scan known legacy mid-sem fallback topic keys (excluding active key)
+      for (const fbKey of FALLBACK_KEYS.TOPICS) {
+        if (fbKey === key) continue;
+        try {
+          const fbData = localStorage.getItem(fbKey);
+          if (fbData) {
+            const parsed = JSON.parse(fbData);
+            if (Array.isArray(parsed)) {
+              parsed.forEach(t => addRawTopic(t));
             }
           }
-        }
-      } catch (e) {}
+        } catch (e) {}
+      }
     }
 
     // 5. Scan embedded topics inside ALL saved subjects (subject.topics, subject.syllabus, unit.topics)
@@ -1941,12 +1911,12 @@ export const storageService = {
       }
     });
 
-    let finalTopics = Array.from(dedupedMap.values());
-    if (finalTopics.length === 0 && activeExam === 'mid-sem') {
-      finalTopics = [...STANDARD_CS_TOPICS];
-    }
+    // Strictly filter to subjects belonging to this exact exam profile (no orphan/demo leaks)
+    const finalTopics = Array.from(dedupedMap.values()).filter(t => {
+      if (subjects.length === 0) return false;
+      return subjects.some(s => s.id === t.subjectId);
+    });
 
-    // Non-destructive save: ONLY save if we found topics
     if (finalTopics.length > 0) {
       try {
         localStorage.setItem(key, JSON.stringify(finalTopics));
@@ -1959,148 +1929,18 @@ export const storageService = {
     return { topics: finalTopics, subjects };
   },
 
-  /**
-   * Auto-Fills Standard University Syllabus Topics & PYQs for a given subject.
-   * Ensures 4 structured units (Unit 1..4), 4-6 topics per unit, and 2-3 PYQs per unit.
-   * Never overwrites existing user topics or custom edits.
-   */
-  autoFillSyllabusForSubject(subjectId: string): { topicsAdded: number; pyqsAdded: number; subject: SubjectMeta } {
-    const activeExam = this.getActiveExam();
-    const subjects = this.getSubjects(activeExam);
-    const targetSubject = subjects.find(s => s.id === subjectId) || subjects.find(s => s.id.toLowerCase() === subjectId.toLowerCase());
-    if (!targetSubject) {
-      throw new Error(`Subject with id ${subjectId} not found.`);
-    }
-
-    const { matchedSubject, topics: stdTopics, questions: stdPyqs } = findStandardSyllabus(targetSubject.name || targetSubject.code || targetSubject.id);
-
-    // 1. Ensure 4 complete units on the subject
-    let units = [...(targetSubject.units || [])];
-    const unitTitles = matchedSubject?.units?.map(u => u.title) || [
-      'Core Fundamentals & Architecture',
-      'Algorithms, Models & Analysis',
-      'Advanced Methods & System Design',
-      'Implementation, Testing & Case Studies'
-    ];
-
-    for (let uNum = 1; uNum <= 4; uNum++) {
-      if (!units.some(u => parseUnitNumber(u) === uNum)) {
-        units.push({
-          id: `${targetSubject.id}-u${uNum}`,
-          unit: uNum,
-          unitNumber: `Unit ${uNum}`,
-          unitLabel: `Unit ${uNum}`,
-          title: unitTitles[uNum - 1] || `Unit ${uNum} Advanced Topics`,
-          name: unitTitles[uNum - 1] || `Unit ${uNum} Advanced Topics`
-        });
-      }
-    }
-    units = sortUnitsByNumber(units);
-    targetSubject.units = units;
-
-    // Save updated subject
-    const updatedSubjects = subjects.map(s => s.id === targetSubject.id ? { ...s, units } : s);
-    this.saveSubjects(updatedSubjects, activeExam);
-
-    // 2. Add Standard Topics
-    const currentTopics = this.getTopics(undefined, activeExam);
-    const existingTitles = new Set(currentTopics.filter(t => t.subjectId === targetSubject.id).map(t => t.title.toLowerCase().trim()));
-    const topicsToAdd: SyllabusTopic[] = [];
-
-    if (stdTopics.length > 0) {
-      for (const st of stdTopics) {
-        if (!existingTitles.has(st.title.toLowerCase().trim())) {
-          const tNum = parseUnitNumber(st.unitNumber ?? st.unitId);
-          const matchedU = units.find(u => parseUnitNumber(u) === tNum) || units[0];
-          topicsToAdd.push({
-            ...st,
-            id: `top-${targetSubject.id}-${tNum}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-            subjectId: targetSubject.id,
-            unitId: matchedU?.id || `${targetSubject.id}-u${tNum || 1}`,
-            unitNumber: matchedU?.unit || tNum || 1
-          });
-          existingTitles.add(st.title.toLowerCase().trim());
-        }
-      }
-    } else {
-      // Fallback for custom subject: create 5 high-yield topics per unit
-      for (const u of units) {
-        const uNum = parseUnitNumber(u);
-        const templateTopics = [
-          `${targetSubject.name} Principles & Theoretical Foundations`,
-          `Core Algorithms & Problem Modeling Methodologies`,
-          `Performance Metrics, Complexity & Optimization`,
-          `System Implementation, Verification & Best Practices`,
-          `Modern Frameworks & Case Study Analysis`
-        ];
-        templateTopics.forEach((tTitle, idx) => {
-          if (!existingTitles.has(tTitle.toLowerCase().trim())) {
-            topicsToAdd.push({
-              id: `top-${targetSubject.id}-${uNum}-${idx + 1}-${Date.now()}`,
-              subjectId: targetSubject.id,
-              unitId: u.id,
-              unitNumber: uNum,
-              title: tTitle,
-              completed: false,
-              mastery: idx === 0 ? 'strong' : idx < 3 ? 'okay' : 'weak',
-              notes: `Key concepts and revision summary for ${u.title}.`,
-              pyqCount: 2
-            });
-            existingTitles.add(tTitle.toLowerCase().trim());
-          }
-        });
-      }
-    }
-
-    if (topicsToAdd.length > 0) {
-      this.saveTopics([...currentTopics, ...topicsToAdd], activeExam);
-    }
-
-    // 3. Add Standard PYQs
-    const currentQuestions = this.getQuestions(activeExam);
-    const existingQuestions = new Set(currentQuestions.filter(q => q.subjectId === targetSubject.id).map(q => q.question.toLowerCase().trim()));
-    const pyqsToAdd: PYQQuestion[] = [];
-
-    if (stdPyqs.length > 0) {
-      for (const sq of stdPyqs) {
-        if (!existingQuestions.has(sq.question.toLowerCase().trim())) {
-          const qNum = sq.unit || 1;
-          const matchedU = units.find(u => parseUnitNumber(u) === qNum) || units[0];
-          pyqsToAdd.push({
-            ...sq,
-            id: `PYQ-${targetSubject.id.toUpperCase()}-${qNum}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
-            subjectId: targetSubject.id,
-            subjectName: targetSubject.name,
-            unit: matchedU?.unit || qNum,
-            unitTitle: matchedU?.title || sq.unitTitle,
-            unitId: matchedU?.id
-          });
-          existingQuestions.add(sq.question.toLowerCase().trim());
-        }
-      }
-    }
-
-    if (pyqsToAdd.length > 0) {
-      this.saveQuestions([...currentQuestions, ...pyqsToAdd], activeExam);
-    }
-
-    return {
-      topicsAdded: topicsToAdd.length,
-      pyqsAdded: pyqsToAdd.length,
-      subject: targetSubject
-    };
-  },
-
   getTopics(subjectId?: string, examId?: string): SyllabusTopic[] {
     const activeExam = examId || this.getActiveExam();
     const key = getExamStorageKey(STORAGE_KEYS.TOPICS, activeExam);
     let list: SyllabusTopic[] = [];
+    let hasKey = false;
 
     try {
       const data = localStorage.getItem(key);
       if (data !== null) {
+        hasKey = true;
         const parsed = JSON.parse(data);
-        if (Array.isArray(parsed) && parsed.length > 0) {
+        if (Array.isArray(parsed)) {
           list = parsed;
         }
       }
@@ -2108,15 +1948,16 @@ export const storageService = {
       console.warn('Error reading topics:', e);
     }
 
-    // Run unit isolation and deduplication normalizer once or when empty
-    const isolationDone = localStorage.getItem('pyq_unit_isolation_v2');
+    // Run per-exam unit isolation normalizer once when needed
+    const isolationKey = `pyq_unit_isolation_v3_${activeExam}`;
+    const isolationDone = localStorage.getItem(isolationKey);
     if (!isolationDone) {
       const res = this.normalizeAndDeduplicateData(activeExam);
       list = res.topics;
       try {
-        localStorage.setItem('pyq_unit_isolation_v2', 'true');
+        localStorage.setItem(isolationKey, 'true');
       } catch (e) {}
-    } else if (list.length === 0) {
+    } else if (!hasKey && activeExam === 'mid-sem') {
       const hydrated = this.hydrateAllSavedData(activeExam);
       list = hydrated.topics;
     }
@@ -2129,19 +1970,19 @@ export const storageService = {
     return list;
   },
 
-  saveTopics(topics: SyllabusTopic[], examId?: string): void {
+  saveTopics(topics: SyllabusTopic[], examId?: string, allowEmpty: boolean = false): void {
     const activeExam = examId || this.getActiveExam();
     const key = getExamStorageKey(STORAGE_KEYS.TOPICS, activeExam);
     try {
-      // ZERO DATA LOSS GUARD: Never overwrite with empty array if existing storage has data!
-      if (!topics || topics.length === 0) {
+      // GUARD: Never accidentally wipe topics on passive reads unless explicitly deleting/saving empty
+      if (!allowEmpty && (!topics || topics.length === 0)) {
         const existing = localStorage.getItem(key);
         if (existing && existing !== '[]' && existing.trim() !== '') {
-          console.warn('Blocked attempt to overwrite topics with empty array!');
+          console.warn('Blocked passive overwrite of topics with empty array!');
           return;
         }
       }
-      localStorage.setItem(key, JSON.stringify(topics));
+      localStorage.setItem(key, JSON.stringify(topics || []));
     } catch (e) {
       console.error('Error saving topics:', e);
     }
@@ -2198,7 +2039,7 @@ export const storageService = {
       }
       return true;
     });
-    this.saveTopics(updated, examId);
+    this.saveTopics(updated, examId, true);
     return updated;
   },
 
@@ -2362,32 +2203,34 @@ export const storageService = {
     const key = getExamStorageKey(STORAGE_KEYS.FLASHCARDS, activeExam);
     try {
       const data = localStorage.getItem(key);
-      if (data) {
+      if (data !== null) {
         const parsed = JSON.parse(data);
         if (Array.isArray(parsed)) {
           return subjectId ? parsed.filter(c => c.subjectId === subjectId) : parsed;
         }
       }
 
-      // Check legacy fallback keys if primary key is empty
-      const fallbacks = FALLBACK_KEYS.FLASHCARDS || [];
-      for (const fbKey of fallbacks) {
-        try {
-          const fbData = localStorage.getItem(fbKey);
-          if (fbData) {
-            const parsed = JSON.parse(fbData);
-            if (Array.isArray(parsed) && parsed.length > 0) {
-              this.saveFlashcards(parsed, activeExam);
-              return subjectId ? parsed.filter(c => c.subjectId === subjectId) : parsed;
+      // Check legacy fallback keys ONLY for mid-sem if key has never existed
+      if (activeExam === 'mid-sem') {
+        const fallbacks = FALLBACK_KEYS.FLASHCARDS || [];
+        for (const fbKey of fallbacks) {
+          try {
+            const fbData = localStorage.getItem(fbKey);
+            if (fbData) {
+              const parsed = JSON.parse(fbData);
+              if (Array.isArray(parsed) && parsed.length > 0) {
+                this.saveFlashcards(parsed, activeExam);
+                return subjectId ? parsed.filter(c => c.subjectId === subjectId) : parsed;
+              }
             }
-          }
-        } catch {}
+          } catch {}
+        }
       }
     } catch (e) {
       console.warn('Error reading flashcards:', e);
     }
-    // Return standard pre-loaded flashcards if none saved
-    return subjectId ? STANDARD_FLASHCARDS.filter(c => c.subjectId === subjectId) : STANDARD_FLASHCARDS;
+    // Never auto-inject demo flashcards on empty or new exam profiles
+    return [];
   },
 
   saveFlashcards(cards: Flashcard[], examId?: string): void {
@@ -3071,7 +2914,7 @@ export const storageService = {
     }
   },
 
-  // RESET TO DEFAULT DEMO DATA
+  // RESET TO CLEAN EMPTY STATE (Zero fake data auto-injection)
   resetToDefaultData(): {
     subjects: SubjectMeta[];
     questions: PYQQuestion[];
@@ -3079,20 +2922,21 @@ export const storageService = {
     videos: VideoResource[];
     pdfs: PdfResource[];
   } {
-    this.saveSubjects(DEFAULT_SUBJECTS);
-    this.saveQuestions(INITIAL_QUESTIONS);
-    this.saveTasks(DEFAULT_TASKS);
-    this.saveVideos(DEFAULT_VIDEOS);
-    this.savePdfs(DEFAULT_PDFS);
-    this.saveTopics(DEFAULT_TOPICS);
-    this.saveFlashcards(DEFAULT_FLASHCARDS);
+    const activeExam = this.getActiveExam();
+    this.saveSubjects([], activeExam);
+    this.saveQuestions([], activeExam);
+    this.saveTasks([], activeExam);
+    this.saveVideos([], activeExam);
+    this.savePdfs([], activeExam);
+    this.saveTopics([], activeExam, true);
+    this.saveFlashcards([], activeExam);
 
     return {
-      subjects: DEFAULT_SUBJECTS,
-      questions: INITIAL_QUESTIONS,
-      tasks: DEFAULT_TASKS,
-      videos: DEFAULT_VIDEOS,
-      pdfs: DEFAULT_PDFS
+      subjects: [],
+      questions: [],
+      tasks: [],
+      videos: [],
+      pdfs: []
     };
   },
 
@@ -3124,7 +2968,7 @@ export const storageService = {
 };
 
 export function runOneTimeStorageCleanup(): void {
-  const MIGRATION_KEY = 'pyq_v2_cleanup_done_1';
+  const MIGRATION_KEY = 'pyq_fake_data_cleanup_v3';
   try {
     if (typeof window === 'undefined' || !window.localStorage) return;
     if (localStorage.getItem(MIGRATION_KEY)) {
@@ -3132,21 +2976,136 @@ export function runOneTimeStorageCleanup(): void {
     }
 
     const DEMO_POMO_IDS = new Set(['pomo-1', 'pomo-2', 'pomo-3', 'pomo-4']);
-    const DEMO_FC_IDS = new Set(['fc-1', 'fc-2', 'fc-3', 'fc-4', 'fc-5', 'fc-6']);
-    const DEMO_TOPIC_IDS = new Set([
-      'top-os-1', 'top-os-6', 'top-os-8', 'top-os-9',
-      'top-db-1', 'top-db-4',
-      'top-cn-1', 'top-cn-3', 'top-cn-6',
-      'top-dsa-1'
+    const DEMO_FC_IDS = new Set([
+      'fc-1', 'fc-2', 'fc-3', 'fc-4', 'fc-5', 'fc-6',
+      ...STANDARD_FLASHCARDS.map(f => f.id)
     ]);
+    const DEMO_PDF_IDS = new Set(['pdf-os-1', 'pdf-dbms-1']);
+    const DEMO_TASK_IDS = new Set(DEFAULT_TASKS.map(t => t.id));
+    const DEMO_VIDEO_IDS = new Set(DEFAULT_VIDEOS.map(v => v.id));
 
-    // Inspect all keys in localStorage
+    // Read all exam sessions so we can isolate & purge cross-exam leaked topics/PDFs
+    let examIds = ['mid-sem', 'end-sem', 'internals', 'other-exam'];
+    try {
+      const rawExams = localStorage.getItem(STORAGE_KEYS.EXAM_SESSIONS);
+      if (rawExams) {
+        const parsedExams = JSON.parse(rawExams);
+        if (Array.isArray(parsedExams)) {
+          examIds = Array.from(new Set([...examIds, ...parsedExams.map((e: any) => e.id).filter(Boolean)]));
+        }
+      }
+    } catch {}
+
+    // 1. Clean each exam profile strictly without deleting real user-created subjects or PDFs
+    examIds.forEach(examId => {
+      const subKey = examId === 'mid-sem' ? STORAGE_KEYS.SUBJECTS : `${STORAGE_KEYS.SUBJECTS}_${examId}`;
+      const topKey = examId === 'mid-sem' ? STORAGE_KEYS.TOPICS : `${STORAGE_KEYS.TOPICS}_${examId}`;
+      const pdfKey = examId === 'mid-sem' ? STORAGE_KEYS.PDFS : `${STORAGE_KEYS.PDFS}_${examId}`;
+      const fcKey = examId === 'mid-sem' ? STORAGE_KEYS.FLASHCARDS : `${STORAGE_KEYS.FLASHCARDS}_${examId}`;
+      const qKey = examId === 'mid-sem' ? STORAGE_KEYS.QUESTIONS : `${STORAGE_KEYS.QUESTIONS}_${examId}`;
+      const vidKey = examId === 'mid-sem' ? STORAGE_KEYS.VIDEOS : `${STORAGE_KEYS.VIDEOS}_${examId}`;
+      const taskKey = examId === 'mid-sem' ? STORAGE_KEYS.TASKS : `${STORAGE_KEYS.TASKS}_${examId}`;
+
+      let validSubjectIds = new Set<string>();
+      try {
+        const rawSubs = localStorage.getItem(subKey);
+        if (rawSubs) {
+          const subs = JSON.parse(rawSubs);
+          if (Array.isArray(subs)) {
+            subs.forEach((s: any) => {
+              if (s?.id) validSubjectIds.add(s.id);
+            });
+          }
+        }
+      } catch {}
+
+      // Clean leaked topics (e.g. topics leaked into empty exams causing 7% bug)
+      try {
+        const rawTop = localStorage.getItem(topKey);
+        if (rawTop) {
+          const tops = JSON.parse(rawTop);
+          if (Array.isArray(tops)) {
+            const cleaned = validSubjectIds.size === 0
+              ? []
+              : tops.filter((t: any) => t && validSubjectIds.has(t.subjectId));
+            localStorage.setItem(topKey, JSON.stringify(cleaned));
+          }
+        }
+      } catch {}
+
+      // Clean fake demo PDFs & PDFs belonging to non-existent subjects in this exam
+      try {
+        const rawPdfs = localStorage.getItem(pdfKey);
+        if (rawPdfs) {
+          const pdfsList = JSON.parse(rawPdfs);
+          if (Array.isArray(pdfsList)) {
+            const cleaned = pdfsList.filter((p: any) => {
+              if (!p || DEMO_PDF_IDS.has(p.id)) return false;
+              if (validSubjectIds.size === 0) return false;
+              return validSubjectIds.has(p.subjectId);
+            });
+            localStorage.setItem(pdfKey, JSON.stringify(cleaned));
+          }
+        }
+      } catch {}
+
+      // Clean demo flashcards & leaked flashcards
+      try {
+        const rawFcs = localStorage.getItem(fcKey);
+        if (rawFcs) {
+          const fcs = JSON.parse(rawFcs);
+          if (Array.isArray(fcs)) {
+            const cleaned = fcs.filter((c: any) => {
+              if (!c || DEMO_FC_IDS.has(c.id)) return false;
+              if (validSubjectIds.size === 0) return false;
+              return validSubjectIds.has(c.subjectId);
+            });
+            localStorage.setItem(fcKey, JSON.stringify(cleaned));
+          }
+        }
+      } catch {}
+
+      // Clean demo tasks / videos / orphaned questions on empty exams
+      try {
+        const rawTasks = localStorage.getItem(taskKey);
+        if (rawTasks) {
+          const list = JSON.parse(rawTasks);
+          if (Array.isArray(list)) {
+            const cleaned = validSubjectIds.size === 0 ? [] : list.filter((t: any) => !DEMO_TASK_IDS.has(t?.id));
+            localStorage.setItem(taskKey, JSON.stringify(cleaned));
+          }
+        }
+      } catch {}
+
+      try {
+        const rawVids = localStorage.getItem(vidKey);
+        if (rawVids) {
+          const list = JSON.parse(rawVids);
+          if (Array.isArray(list)) {
+            const cleaned = validSubjectIds.size === 0 ? [] : list.filter((v: any) => !DEMO_VIDEO_IDS.has(v?.id));
+            localStorage.setItem(vidKey, JSON.stringify(cleaned));
+          }
+        }
+      } catch {}
+
+      try {
+        const rawQ = localStorage.getItem(qKey);
+        if (rawQ) {
+          const list = JSON.parse(rawQ);
+          if (Array.isArray(list)) {
+            const cleaned = validSubjectIds.size === 0
+              ? []
+              : list.filter((q: any) => q && validSubjectIds.has(q.subjectId));
+            localStorage.setItem(qKey, JSON.stringify(cleaned));
+          }
+        }
+      } catch {}
+    });
+
+    // Clean legacy demo pomodoro logs
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key) continue;
-
-      // Clean demo timer logs
-      if (key.includes('pomodoro_logs') || key.includes('pomodoro')) {
+      if (key && key.includes('pomodoro')) {
         try {
           const raw = localStorage.getItem(key);
           if (raw) {
@@ -3156,55 +3115,11 @@ export function runOneTimeStorageCleanup(): void {
               localStorage.setItem(key, JSON.stringify(cleaned));
             }
           }
-        } catch (e) {
-          console.warn('Error cleaning demo pomo logs for key', key, e);
-        }
-      }
-
-      // Clean demo flashcards
-      if (key.includes('flashcards')) {
-        try {
-          const raw = localStorage.getItem(key);
-          if (raw) {
-            const cards = JSON.parse(raw);
-            if (Array.isArray(cards)) {
-              const cleaned = cards.filter((c: any) => !DEMO_FC_IDS.has(c.id));
-              localStorage.setItem(key, JSON.stringify(cleaned));
-            }
-          }
-        } catch (e) {
-          console.warn('Error cleaning demo flashcards for key', key, e);
-        }
-      }
-
-      // Reset completed: false on demo topics that were initialized as completed
-      if (key.includes('topics')) {
-        try {
-          const raw = localStorage.getItem(key);
-          if (raw) {
-            const topics = JSON.parse(raw);
-            if (Array.isArray(topics)) {
-              let changed = false;
-              const updated = topics.map((t: any) => {
-                if (DEMO_TOPIC_IDS.has(t.id) && t.completed) {
-                  changed = true;
-                  return { ...t, completed: false };
-                }
-                return t;
-              });
-              if (changed) {
-                localStorage.setItem(key, JSON.stringify(updated));
-              }
-            }
-          }
-        } catch (e) {
-          console.warn('Error resetting demo topic completed status for key', key, e);
-        }
+        } catch {}
       }
     }
 
     localStorage.setItem(MIGRATION_KEY, 'true');
-    console.log('✅ PyqRanker one-time storage cleanup executed.');
   } catch (err) {
     console.warn('Failed to run one-time storage cleanup:', err);
   }

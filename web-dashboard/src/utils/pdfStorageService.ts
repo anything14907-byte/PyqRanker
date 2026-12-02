@@ -317,244 +317,52 @@ export function matchPdfToChapter(
 }
 
 /**
- * Deep Recovery Utility:
- * Scans ALL localStorage keys AND IndexedDB files to recover every PDF ever uploaded.
+ * Strict Exam-Scoped PDF Synchronizer:
+ * Reads ONLY PDFs explicitly saved for `activeExamId` whose `subjectId` matches
+ * a subject in that exam, and verifies their binary blob availability in IndexedDB.
+ * NEVER injects demo PDFs or copies unrelated PDFs across exams/subjects.
+ */
+export async function syncExamPdfMetadata(
+  activeExamId: string = 'mid-sem',
+  subjects: SubjectMeta[] = []
+): Promise<PdfResource[]> {
+  if (!subjects || subjects.length === 0) {
+    try {
+      storageService.savePdfs([], activeExamId);
+    } catch {}
+    return [];
+  }
+
+  const validSubjectIds = new Set(subjects.map(s => s.id));
+  const existingPdfs = storageService.getPdfs(activeExamId);
+  const validPdfs = existingPdfs.filter(p => p && p.id && validSubjectIds.has(p.subjectId));
+
+  try {
+    const allBlobs = await indexedDbService.getAllPdfBlobs();
+    const blobMap = new Map((allBlobs || []).map(b => [b.id, b]));
+    return validPdfs.map(pdf => {
+      const b = blobMap.get(pdf.id);
+      if (b) {
+        return {
+          ...pdf,
+          hasBinary: !!(b.blob || b.dataUrl || b.arrayBuffer || pdf.dataUrl)
+        };
+      }
+      return pdf;
+    });
+  } catch {
+    return validPdfs;
+  }
+}
+
+/**
+ * Backwards-compatible alias that safely scopes PDFs without dumping stray files.
  */
 export async function recoverAndNormalizePdfs(
   activeExamId: string = 'mid-sem',
   subjects: SubjectMeta[] = []
 ): Promise<PdfResource[]> {
-  const recoveredMap = new Map<string, PdfResource>();
-
-  // 1. Load active PDFs already registered in localStorage
-  try {
-    const existingPdfs = storageService.getPdfs(activeExamId);
-    if (Array.isArray(existingPdfs)) {
-      existingPdfs.forEach(p => {
-        if (p && p.id) {
-          recoveredMap.set(p.id, {
-            ...p,
-            unitId: p.unitId || (p.unit ? `u${p.unit}` : undefined)
-          });
-        }
-      });
-    }
-  } catch (e) {
-    console.warn('Error reading existing PDFs from storageService:', e);
-  }
-
-  // 2. Scan ALL known fallback keys in localStorage
-  const knownKeys = [
-    'exam_hub_v3_pdfs',
-    'exam_hub_v3_pdfs_mid-sem',
-    'exam_hub_v3_pdfs_end-sem',
-    'exam_hub_v3_pdfs_internals',
-    'pyq_hud_pdfs_v2',
-    'pyq_hud_pdfs',
-    'exam_hub_pdfs',
-    'vault_pdfs',
-    'studyos_pdfs',
-    'pdfNotes',
-    'files',
-    'attachments'
-  ];
-
-  for (const key of knownKeys) {
-    try {
-      const raw = localStorage.getItem(key);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        if (Array.isArray(parsed)) {
-          parsed.forEach((item: any) => {
-            if (item && (item.fileName || item.name)) {
-              const id = item.id || `pdf-rec-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
-              const existing = recoveredMap.get(id);
-              recoveredMap.set(id, {
-                id,
-                subjectId: item.subjectId || existing?.subjectId || subjects[0]?.id || 'os',
-                fileName: item.fileName || item.name || 'Document.pdf',
-                uploadDate: item.uploadDate || item.date || existing?.uploadDate || new Date().toLocaleDateString(),
-                fileSize: item.fileSize || (item.size ? `${(item.size / (1024 * 1024)).toFixed(1)} MB` : '1.0 MB'),
-                extractedText: item.extractedText || existing?.extractedText || '',
-                summary: item.summary || existing?.summary || `Document: ${item.fileName || item.name}`,
-                unitId: item.unitId || existing?.unitId,
-                unit: item.unit || existing?.unit,
-                dataUrl: item.dataUrl || existing?.dataUrl,
-                summaryPoints: item.summaryPoints || existing?.summaryPoints
-              });
-            }
-          });
-        }
-      }
-    } catch {
-      // Ignore parse errors on irrelevant keys
-    }
-  }
-
-  // 3. Scan EVERY single localStorage key for PDF arrays or subject objects
-  try {
-    for (let i = 0; i < localStorage.length; i++) {
-      const key = localStorage.key(i);
-      if (!key) continue;
-
-      if (key.includes('pdf') || key.includes('file') || key.includes('note') || key.includes('subject') || key.includes('master')) {
-        try {
-          const raw = localStorage.getItem(key);
-          if (raw && (raw.startsWith('[') || raw.startsWith('{'))) {
-            const parsed = JSON.parse(raw);
-
-            // If it's an array of items
-            if (Array.isArray(parsed)) {
-              parsed.forEach((item: any) => {
-                const name = item?.fileName || item?.name || '';
-                const isPdf = name.toLowerCase().endsWith('.pdf') || item?.fileType === 'pdf' || (item?.dataUrl && item.dataUrl.startsWith('data:application/pdf'));
-                if (isPdf && item.id) {
-                  if (!recoveredMap.has(item.id)) {
-                    recoveredMap.set(item.id, {
-                      id: item.id,
-                      subjectId: item.subjectId || subjects[0]?.id || 'os',
-                      fileName: name || 'Recovered_Document.pdf',
-                      uploadDate: item.uploadDate || new Date().toLocaleDateString(),
-                      fileSize: item.fileSize || (item.size ? `${(item.size / (1024 * 1024)).toFixed(1)} MB` : '1.0 MB'),
-                      extractedText: item.extractedText || '',
-                      summary: item.summary || `Recovered Document: ${name}`,
-                      unitId: item.unitId,
-                      unit: item.unit,
-                      dataUrl: item.dataUrl
-                    });
-                  }
-                }
-              });
-            } 
-            // If it's an object with pdfs or files
-            else if (typeof parsed === 'object' && parsed !== null) {
-              if (Array.isArray(parsed.pdfs)) {
-                parsed.pdfs.forEach((p: any) => {
-                  if (p && p.id && !recoveredMap.has(p.id)) {
-                    recoveredMap.set(p.id, p);
-                  }
-                });
-              }
-            }
-          }
-        } catch {
-          // ignore
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Error during full localStorage scan:', err);
-  }
-
-  // 4. Scan IndexedDB 'files' store via indexedDbService
-  try {
-    const idbFiles = await indexedDbService.getFiles(undefined, activeExamId);
-    if (Array.isArray(idbFiles)) {
-      for (const file of idbFiles) {
-        const isPdf = file.fileType === 'pdf' || 
-          file.name.toLowerCase().endsWith('.pdf') || 
-          (file.dataUrl && file.dataUrl.startsWith('data:application/pdf')) ||
-          file.category === 'notes';
-
-        if (isPdf) {
-          const id = file.id.startsWith('pdf-') ? file.id : `pdf-${file.id}`;
-          const existing = recoveredMap.get(id);
-
-          const pdfRes: PdfResource = {
-            id,
-            subjectId: file.subjectId || existing?.subjectId || subjects[0]?.id || 'os',
-            fileName: file.name || 'Lecture_Notes.pdf',
-            uploadDate: file.createdAt ? new Date(file.createdAt).toLocaleDateString() : (existing?.uploadDate || new Date().toLocaleDateString()),
-            fileSize: file.size ? `${(file.size / (1024 * 1024)).toFixed(1)} MB` : (existing?.fileSize || '1.0 MB'),
-            extractedText: (file as any).extractedText || existing?.extractedText || '',
-            summary: (file as any).summary || existing?.summary || `Lecture Document: ${file.name}`,
-            unitId: file.unitId || existing?.unitId,
-            unit: (file as any).unit || existing?.unit,
-            dataUrl: file.dataUrl || existing?.dataUrl,
-            hasBinary: !!file.dataUrl
-          };
-
-          recoveredMap.set(id, pdfRes);
-
-          // Permanently store binary into StudyOS_PDF_Blobs
-          if (file.dataUrl) {
-            try {
-              await indexedDbService.savePdfBlob(id, {
-                dataUrl: file.dataUrl,
-                fileName: file.name,
-                extractedText: pdfRes.extractedText
-              });
-            } catch (blobErr) {
-              console.warn('Could not mirror IndexedDB file to StudyOS_PDF_Blobs:', blobErr);
-            }
-          }
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Error reading from IndexedDB files store:', err);
-  }
-
-  // 5. Scan StudyOS_PDF_Blobs for any blobs saved directly
-  try {
-    const allBlobs = await indexedDbService.getAllPdfBlobs();
-    if (Array.isArray(allBlobs)) {
-      for (const b of allBlobs) {
-        if (b && b.id && !recoveredMap.has(b.id)) {
-          recoveredMap.set(b.id, {
-            id: b.id,
-            subjectId: b.subjectId || subjects[0]?.id || 'os',
-            fileName: b.fileName || 'IndexedDB_Document.pdf',
-            uploadDate: b.updatedAt ? new Date(b.updatedAt).toLocaleDateString() : new Date().toLocaleDateString(),
-            fileSize: '1.5 MB',
-            extractedText: b.extractedText || '',
-            summary: `Stored PDF: ${b.fileName || b.id}`,
-            dataUrl: b.dataUrl,
-            hasBinary: !!(b.blob || b.dataUrl || b.arrayBuffer)
-          });
-        }
-      }
-    }
-  } catch (err) {
-    console.warn('Error reading StudyOS_PDF_Blobs:', err);
-  }
-
-  // 6. Smart Chapter Auto-Linking for any PDF lacking a valid unitId
-  const normalizedList: PdfResource[] = [];
-
-  for (const pdf of recoveredMap.values()) {
-    let finalUnitId = pdf.unitId;
-    let finalUnit = pdf.unit;
-
-    const targetSubject = subjects.find(s => s.id === pdf.subjectId) || subjects[0];
-    if (targetSubject && targetSubject.units && targetSubject.units.length > 0) {
-      // Check if existing unitId actually exists in this subject
-      const validUnit = targetSubject.units.find(u => u.id === finalUnitId || u.unit === finalUnit);
-      if (!validUnit) {
-        // Attempt smart-matching against chapters
-        const matched = matchPdfToChapter(pdf.fileName, targetSubject.units);
-        if (matched) {
-          finalUnitId = matched.id;
-          finalUnit = matched.unit;
-        }
-      }
-    }
-
-    normalizedList.push({
-      ...pdf,
-      unitId: finalUnitId,
-      unit: finalUnit
-    });
-  }
-
-  // 7. Persist back to storageService so it is immediately cached for next session
-  try {
-    storageService.savePdfs(normalizedList, activeExamId);
-  } catch (err) {
-    console.warn('Error persisting recovered PDFs:', err);
-  }
-
-  return normalizedList;
+  return syncExamPdfMetadata(activeExamId, subjects);
 }
 
 /**

@@ -19,6 +19,7 @@ import {
 } from 'lucide-react';
 
 import { ConfirmModal } from './ConfirmModal';
+import { soundEngine } from '../utils/soundEngine';
 
 interface FocusTimerViewProps {
   subjects: SubjectMeta[];
@@ -409,6 +410,7 @@ export const FocusTimerView: React.FC<FocusTimerViewProps> = ({
     setIsActive(false);
     setTargetEndTime(null);
     persistActiveSession(null);
+    soundEngine.playTimerBell();
 
     if (mode === 'focus') {
       const minutes = Math.round(totalDurationSeconds / 60);

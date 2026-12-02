@@ -7,6 +7,12 @@ export default {
   darkMode: 'class',
   theme: {
     extend: {
+      fontFamily: {
+        sans: ['"Plus Jakarta Sans"', '-apple-system', 'BlinkMacSystemFont', 'system-ui', 'sans-serif'],
+        serif: ['"Fraunces"', '"Instrument Serif"', 'Georgia', 'serif'],
+        display: ['"Instrument Serif"', '"Fraunces"', 'Georgia', 'serif'],
+        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+      },
       colors: {
         // Calibrated non-pure black and non-pure white (Human visual ergonomics, zero halation vibration)
         white: '#FAFAFA',

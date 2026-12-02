@@ -253,7 +253,7 @@ export const DiagramLightboxModal: React.FC<DiagramLightboxModalProps> = ({
 
   return (
     <div 
-      className="fixed inset-0 z-50 flex flex-col bg-stone-950/98 backdrop-blur-md select-none animate-fade-in"
+      className="fixed inset-0 z-50 flex flex-col bg-[#121212] select-none animate-fade-in"
       onMouseUp={handleMouseUp}
     >
       {/* -------------------------------------------------------------
@@ -465,7 +465,7 @@ export const DiagramLightboxModal: React.FC<DiagramLightboxModalProps> = ({
         <button
           type="button"
           onClick={handlePrev}
-          className="absolute left-4 top-1/2 -translate-y-1/2 z-30 p-3 rounded-full bg-stone-900/80 hover:bg-stone-800 text-white border border-white/10 shadow-2xl backdrop-blur-sm transition-all hover:scale-110 active:scale-95"
+          className="absolute left-4 top-1/2 -translate-y-1/2 z-30 p-3 rounded-full bg-[#1A1A1A] hover:bg-[#22211E] text-[#FAFAFA] border border-[#2E2D29] shadow-2xl transition-all hover:scale-110 active:scale-95"
           title="Previous diagram (← Left Arrow)"
         >
           <ChevronLeft className="w-6 h-6" />
@@ -475,7 +475,7 @@ export const DiagramLightboxModal: React.FC<DiagramLightboxModalProps> = ({
         <button
           type="button"
           onClick={handleNext}
-          className="absolute right-4 top-1/2 -translate-y-1/2 z-30 p-3 rounded-full bg-stone-900/80 hover:bg-stone-800 text-white border border-white/10 shadow-2xl backdrop-blur-sm transition-all hover:scale-110 active:scale-95"
+          className="absolute right-4 top-1/2 -translate-y-1/2 z-30 p-3 rounded-full bg-[#1A1A1A] hover:bg-[#22211E] text-[#FAFAFA] border border-[#2E2D29] shadow-2xl transition-all hover:scale-110 active:scale-95"
           title="Next diagram (→ Right Arrow)"
         >
           <ChevronRight className="w-6 h-6" />
@@ -504,8 +504,8 @@ export const DiagramLightboxModal: React.FC<DiagramLightboxModalProps> = ({
               onClick={(e) => handleToggleMaskReveal(mask.id, e)}
               className={`absolute rounded transition-all duration-200 cursor-pointer flex items-center justify-center p-1 group/mask ${
                 mask.isRevealed 
-                  ? 'bg-emerald-500/20 border-2 border-dashed border-emerald-400 text-emerald-300 backdrop-blur-xs' 
-                  : 'bg-stone-950/95 border-2 border-amber-500/80 text-amber-300 shadow-xl'
+                  ? 'bg-emerald-500/20 border-2 border-dashed border-emerald-400 text-emerald-300' 
+                  : 'bg-[#121212] border-2 border-amber-500/80 text-amber-300 shadow-xl'
               }`}
               style={{
                 left: `${mask.x}%`,
