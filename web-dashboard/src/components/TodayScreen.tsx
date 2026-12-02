@@ -27,7 +27,6 @@ import {
   Clock,
   Zap,
   Sparkles,
-  FileText,
   ArrowUpRight
 } from 'lucide-react';
 
@@ -327,16 +326,6 @@ export const TodayScreen: React.FC<TodayScreenProps> = ({
                 <span>{subjects.length === 0 ? 'Create First Subject Book' : 'Add Subject Book'}</span>
               </button>
             )}
-
-            <button
-              type="button"
-              onPointerDown={() => soundEngine.playSwitchClick()}
-              onClick={() => onNavigateView('pdf')}
-              className="px-3.5 py-2 rounded-xl border border-[#D8D0BE] dark:border-[#2E2D29] bg-[#FAFAFA] dark:bg-[#22211E] hover:border-[#B45309] dark:hover:border-[#FACC15] text-[#2F2F2F] dark:text-[#E8E5DE] font-sans font-semibold text-xs flex items-center gap-1.5 transition-all active:scale-95"
-            >
-              <FileText className="w-3.5 h-3.5 text-[#15803D] dark:text-[#4ADE80]" />
-              <span>PDF Studio</span>
-            </button>
           </div>
         </div>
 

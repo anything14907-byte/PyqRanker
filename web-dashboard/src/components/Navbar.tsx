@@ -4,7 +4,6 @@ import {
   Timer,
   Brain,
   Video,
-  FileText,
   Database,
   Library
 } from 'lucide-react';
@@ -19,7 +18,6 @@ export type MainNavView =
   | 'timer'
   | 'flashcards'
   | 'vault'
-  | 'pdf'
   | 'overview'
   | 'workspace';
 
@@ -50,7 +48,6 @@ export const Navbar: React.FC<NavbarProps> = ({
     { id: 'timer', label: 'Focus Timer', icon: <Timer className="w-3.5 h-3.5" /> },
     { id: 'flashcards', label: 'Flashcards', icon: <Brain className="w-3.5 h-3.5" /> },
     { id: 'vault', label: 'Vault', icon: <Video className="w-3.5 h-3.5" /> },
-    { id: 'pdf', label: 'PDF Studio', icon: <FileText className="w-3.5 h-3.5" /> },
   ];
 
   const handleNavClick = (view: MainNavView) => {

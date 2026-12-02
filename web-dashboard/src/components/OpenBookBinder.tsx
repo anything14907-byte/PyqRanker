@@ -68,8 +68,7 @@ import {
   uploadAndProcessPdfFile, 
   getPdfArrayBuffer, 
   renderPdfPageToCanvas, 
-  extractTextFromPdfBuffer, 
-  generateExamNotesAndPYQs 
+  extractTextFromPdfBuffer 
 } from '../utils/pdfStorageService';
 import { 
   loadUnitImages, 
@@ -657,51 +656,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
     onShowToast('Saved as 5-Mark Exam Question! 🔥', 'success');
   };
 
-  // 1-Click: ⚡ Auto-Extract Chapter Summary & Exam Questions from PDF
-  const handleExtractPdfNotesAndPyqs = (pdf: PdfResource, targetUnitId: string, unitIndex: number) => {
-    const raw = pdf.extractedText || pdf.summary || '';
-    const { summaryPoints, predictedQuestions } = generateExamNotesAndPYQs(
-      raw,
-      subject.name,
-      units[unitIndex]?.title || 'Chapter'
-    );
-
-    // 1. Add 5 bullet point topics/notes
-    summaryPoints.forEach((point, pIdx) => {
-      onAddTopic({
-        id: `topic_pdf_${Date.now()}_${pIdx}`,
-        subjectId: subject.id,
-        unitId: targetUnitId,
-        unitNumber: unitIndex + 1,
-        title: point.slice(0, 55) + (point.length > 55 ? '...' : ''),
-        notes: point,
-        completed: false,
-        mastery: 'weak',
-        createdAt: Date.now() + pIdx
-      });
-    });
-
-    // 2. Add 3 predicted PYQs
-    predictedQuestions.forEach(pq => {
-      onAddQuestion({
-        ...pq,
-        subjectId: subject.id,
-        subjectName: subject.name,
-        unit: unitIndex + 1,
-        unitId: targetUnitId,
-        unitTitle: units[unitIndex]?.title || 'Chapter'
-      });
-    });
-
-    confetti({
-      particleCount: 50,
-      spread: 60,
-      origin: { y: 0.6 }
-    });
-
-    onShowToast(`Extracted 5 Exam Notes and 3 Predicted PYQs for Chapter ${unitIndex + 1}! ⚡`, 'success');
-  };
-
   // 1-Click: 📌 Move PDF to Chapter
   const handleMovePdfToChapter = (pdf: PdfResource, targetUnitId: string) => {
     const targetUnit = units.find(u => u.id === targetUnitId);
@@ -768,7 +722,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
       const targetUnit = targetUnitId ? units.find(u => u.id === targetUnitId) : undefined;
       const targetUnitNum = targetUnit?.unit ?? (unitIndex !== undefined ? unitIndex + 1 : undefined);
 
-      const { pdfResource, predictedQuestions } = await uploadAndProcessPdfFile(
+      const { pdfResource } = await uploadAndProcessPdfFile(
         file,
         subject.id,
         targetUnitId,
@@ -777,17 +731,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
       );
 
       onAddPdf(pdfResource);
-
-      // Auto-add predicted questions if unitId is provided
-      if (targetUnitId) {
-        predictedQuestions.forEach(pq => {
-          onAddQuestion({
-            ...pq,
-            unitId: targetUnitId,
-            unit: typeof targetUnitNum === 'number' ? targetUnitNum : 1
-          });
-        });
-      }
 
       confetti({ particleCount: 40, spread: 50, origin: { y: 0.7 } });
       onShowToast(`Uploaded and permanently stored "${file.name}" in IndexedDB! 💾`, 'success');
@@ -2889,17 +2832,6 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
                                   >
                                   <Eye className="w-3 h-3" />
                                   <span>👁️ Read PDF</span>
-                                </button>
-
-                                {/* ⚡ Auto-Extract Chapter Summary & PYQs */}
-                                <button
-                                  type="button"
-                                  onClick={() => handleExtractPdfNotesAndPyqs(pdf, unit.id, uIndex)}
-                                  className="px-2 py-1 rounded bg-stone-200 dark:bg-stone-800 hover:bg-stone-300 text-stone-900 dark:text-stone-100 font-bold text-[10px] flex items-center gap-1"
-                                  title="Extract 5 Key Revision Points & 3 Predicted PYQs from PDF"
-                                >
-                                  <Zap className="w-3 h-3 text-amber-500" />
-                                  <span>⚡ Extract Key Points & PYQs</span>
                                 </button>
 
                                 {/* 📌 Move to Chapter Dropdown */}

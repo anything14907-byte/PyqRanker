@@ -7,7 +7,6 @@ import {
   Timer, 
   Brain, 
   Video, 
-  FileText, 
   Layers, 
   MoreHorizontal,
   X,
@@ -28,7 +27,6 @@ export type ExtendedNavView =
   | 'timer' 
   | 'flashcards' 
   | 'vault' 
-  | 'pdf' 
   | 'overview' 
   | 'workspace';
 
@@ -59,7 +57,6 @@ export const MobileBottomNav: React.FC<MobileBottomNavProps> = ({
   ];
 
   const moreTabs: { id: ExtendedNavView; label: string; icon: React.ReactNode; badge?: string }[] = [
-    { id: 'pdf', label: 'PDF Studio', icon: <FileText className="w-5 h-5" /> },
     { id: 'overview', label: 'All Subjects Grid', icon: <Layers className="w-5 h-5" /> },
   ];
 

@@ -19,7 +19,6 @@ import { SyllabusTrackerView } from './components/SyllabusTrackerView';
 import { FocusTimerView } from './components/FocusTimerView';
 import { FlashcardsView } from './components/FlashcardsView';
 import { YouTubeVaultView } from './components/YouTubeVaultView';
-import { PdfNotesView } from './components/PdfNotesView';
 import { CommandCenterOverview } from './components/CommandCenterOverview';
 import { SubjectWorkspace } from './components/SubjectWorkspace';
 import { AddSubjectModal } from './components/AddSubjectModal';
@@ -65,7 +64,7 @@ function parseHash(hash: string): { view?: MainNavView; subjectId?: string; unit
     return { view, subjectId, unitId };
   }
 
-  const validViews: MainNavView[] = ['today', 'syllabus', 'workspace', 'timer', 'flashcards', 'vault', 'pdf', 'overview'];
+  const validViews: MainNavView[] = ['today', 'syllabus', 'workspace', 'timer', 'flashcards', 'vault', 'overview'];
   const viewCandidate = parts[0] as MainNavView;
   if (validViews.includes(viewCandidate)) {
     return { view: viewCandidate };
@@ -117,7 +116,7 @@ function DashboardContent() {
   const [currentView, setCurrentView] = useState<MainNavView>(() => {
     if (initialHash.view) return initialHash.view;
     const saved = localStorage.getItem('exam_hub_v3_current_view') as MainNavView;
-    const validViews: MainNavView[] = ['today', 'syllabus', 'workspace', 'timer', 'flashcards', 'vault', 'pdf', 'overview'];
+    const validViews: MainNavView[] = ['today', 'syllabus', 'workspace', 'timer', 'flashcards', 'vault', 'overview'];
     return (saved && validViews.includes(saved)) ? saved : 'today';
   });
 
@@ -136,10 +135,12 @@ function DashboardContent() {
   const [activePdfIdForReader, setActivePdfIdForReader] = useState<string | undefined>(undefined);
   const [highlightedTopicId, setHighlightedTopicId] = useState<string | undefined>(undefined);
 
-  // Redirect 'pyqs' view to 'syllabus' if previously selected
+  // Redirect removed or legacy views cleanly to active screens (zero data loss)
   useEffect(() => {
     if (currentView === ('pyqs' as any)) {
       setCurrentView('syllabus');
+    } else if (currentView === ('pdf' as any)) {
+      setCurrentView('today');
     }
   }, [currentView]);
 
@@ -1104,29 +1105,7 @@ function DashboardContent() {
           />
         </div>
 
-        {/* VIEW 7: PDF NOTES EXTRACTOR */}
-        {currentView === 'pdf' && (
-          <PdfNotesView
-            subjects={subjects}
-            activeSubjectId={activeSubjectId}
-            topics={topics}
-            pdfs={pdfs}
-            onAddPdf={handleAddPdf}
-            onUpdatePdf={handleUpdatePdf}
-            onDeletePdf={handleDeletePdf}
-            onAddQuestion={handleAddQuestion}
-            onAddFlashcard={handleAddFlashcard}
-            onAddTopic={handleAddTopic}
-            onOpenPdfInReader={(pdf) => {
-              handleSelectSubject(pdf.subjectId, pdf.unitId);
-              setActivePdfIdForReader(pdf.id);
-              setCurrentView('syllabus');
-            }}
-            onShowToast={showToast}
-          />
-        )}
-
-        {/* VIEW 8: ALL SUBJECTS GRID OVERVIEW */}
+        {/* VIEW 7: ALL SUBJECTS GRID OVERVIEW */}
         {currentView === 'overview' && (
           <CommandCenterOverview
             subjects={subjects}
