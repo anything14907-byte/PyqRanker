@@ -155,29 +155,70 @@ function DashboardContent() {
     hex: string;
     spineHex: string;
     foilColor: string;
+    phase: 'ready' | 'open';
   } | null>(null);
   const revealTimeoutRef = useRef<number | null>(null);
+  const revealRafRef = useRef<number | null>(null);
+
+  const finishBookReveal = useCallback((expectedKey?: number) => {
+    if (revealTimeoutRef.current) {
+      window.clearTimeout(revealTimeoutRef.current);
+      revealTimeoutRef.current = null;
+    }
+    if (revealRafRef.current) {
+      window.cancelAnimationFrame(revealRafRef.current);
+      revealRafRef.current = null;
+    }
+    setBookReveal(prev => {
+      if (!prev) return null;
+      if (expectedKey !== undefined && prev.key !== expectedKey) return prev;
+      return null;
+    });
+  }, []);
 
   const triggerBookReveal = useCallback((subjectId: string) => {
     const targetSub = subjects.find(s => s.id === subjectId);
     if (!targetSub) return;
+
+    if (typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      return;
+    }
+
     const cloth = getBookClothColor(targetSub.accentColor);
+    const key = Date.now();
     if (revealTimeoutRef.current) {
       window.clearTimeout(revealTimeoutRef.current);
+      revealTimeoutRef.current = null;
     }
+    if (revealRafRef.current) {
+      window.cancelAnimationFrame(revealRafRef.current);
+      revealRafRef.current = null;
+    }
+
+    // Frame 0: Mount reveal & OpenBookBinder behind closed cover panels
     setBookReveal({
-      key: Date.now(),
+      key,
       name: targetSub.name,
       code: targetSub.code,
       hex: cloth.hex,
       spineHex: cloth.spineHex,
-      foilColor: cloth.foilColor
+      foilColor: cloth.foilColor,
+      phase: 'ready'
     });
+
+    // Double RAF ensures OpenBookBinder layout & paint complete BEFORE GPU slide begins (zero dropped frames)
+    revealRafRef.current = window.requestAnimationFrame(() => {
+      revealRafRef.current = window.requestAnimationFrame(() => {
+        revealRafRef.current = null;
+        setBookReveal(prev => (prev && prev.key === key ? { ...prev, phase: 'open' } : prev));
+      });
+    });
+
+    // Fallback cleanup in case transitionend doesn't fire (e.g., background tab)
     revealTimeoutRef.current = window.setTimeout(() => {
-      setBookReveal(null);
-      revealTimeoutRef.current = null;
-    }, 340);
-  }, [subjects]);
+      finishBookReveal(key);
+    }, 550);
+  }, [subjects, finishBookReveal]);
   const [isInstallModalOpen, setIsInstallModalOpen] = useState(false);
   const [deferredPrompt, setDeferredPrompt] = useState<any>(null);
   const [showSyncSuccessBanner, setShowSyncSuccessBanner] = useState(false);
@@ -490,9 +531,11 @@ function DashboardContent() {
     localStorage.setItem('exam_hub_v3_active_subject', id);
     localStorage.setItem('exam_hub_v3_active_unit', uId);
     const targetHash = buildHash('syllabus', id, uId);
-    if (window.location.hash !== targetHash) {
-      window.location.hash = targetHash;
-    }
+    try {
+      if (window.location.hash !== targetHash) {
+        window.history.pushState(null, '', targetHash);
+      }
+    } catch {}
   };
 
   // Search navigation handlers
@@ -977,6 +1020,9 @@ function DashboardContent() {
               triggerBookReveal(id);
               handleSelectSubject(id, unitId);
               setCurrentView('syllabus');
+              if (window.scrollY > 0) {
+                window.scrollTo({ top: 0, behavior: 'auto' });
+              }
             }}
             onNavigateView={setCurrentView}
             onShowToast={showToast}
@@ -987,10 +1033,25 @@ function DashboardContent() {
           />
         )}
 
-        {/* VIEW 2 & 9: OPEN BOOK BINDER (Widescreen 2-Page Spread with Chapters & Attachments) */}
+        {/* VIEW 2 & 9: OPEN BOOK BINDER (Stable key preserves mounted spread with zero post-reveal flash) */}
         {(currentView === 'syllabus' || currentView === 'workspace') && (
           activeSubject ? (
-            <div key={bookReveal ? `reveal-${activeSubject.id}-${bookReveal.key}` : `spread-${activeSubject.id}`} className={bookReveal ? 'animate-spread-unfold' : undefined}>
+            <div
+              key={activeSubject.id}
+              style={
+                bookReveal
+                  ? {
+                      transform: bookReveal.phase === 'open' ? 'scale3d(1, 1, 1)' : 'scale3d(0.96, 0.96, 1)',
+                      opacity: bookReveal.phase === 'open' ? 1 : 0.72,
+                      transition:
+                        bookReveal.phase === 'open'
+                          ? 'transform 340ms cubic-bezier(0.22, 1, 0.36, 1), opacity 260ms ease-out'
+                          : 'none',
+                      willChange: 'transform, opacity'
+                    }
+                  : undefined
+              }
+            >
               <OpenBookBinder
                 subject={activeSubject}
                 initialUnitId={activeUnitId}
@@ -1121,83 +1182,109 @@ function DashboardContent() {
 
 
 
-        {/* ARCHITECTURAL SPLIT-COVER REVEAL OVERLAY (320ms GPU-composited) */}
-        {bookReveal && (
-          <div
-            key={bookReveal.key}
-            aria-hidden="true"
-            className="fixed inset-0 z-[80] pointer-events-none overflow-hidden flex"
-          >
-            {/* Left Half Cover Sliding Left */}
-            <div
-              className="w-1/2 h-full relative animate-split-cover-left flex items-center justify-end pr-6 border-r"
-              style={{
-                backgroundColor: bookReveal.hex,
-                borderColor: `${bookReveal.foilColor}55`,
-                backgroundImage:
-                  'radial-gradient(circle at 25% 30%, rgba(255,255,255,0.12) 0%, transparent 65%), linear-gradient(90deg, rgba(0,0,0,0.32) 0%, transparent 18%, rgba(0,0,0,0.22) 100%)'
-              }}
-            >
-              <div
-                className="w-4 h-full absolute left-0 top-0 bottom-0"
-                style={{ backgroundColor: bookReveal.spineHex }}
-              />
-              <div
-                className="p-6 rounded-l-2xl border-y border-l max-w-xs text-right"
-                style={{ borderColor: `${bookReveal.foilColor}44` }}
-              >
-                {bookReveal.code && (
-                  <div
-                    className="text-xs font-mono font-black tracking-widest uppercase mb-1"
-                    style={{ color: bookReveal.foilColor }}
-                  >
-                    {bookReveal.code}
-                  </div>
-                )}
-                <div className="text-xl sm:text-2xl font-display font-bold text-[#FAFAFA] line-clamp-2">
-                  {bookReveal.name}
-                </div>
-              </div>
-            </div>
+      </main>
 
-            {/* Right Half Cover Sliding Right */}
+      {/* ARCHITECTURAL SPLIT-COVER REVEAL OVERLAY (Isolated GPU compositor layer outside <main>) */}
+      {bookReveal && (
+        <div
+          key={bookReveal.key}
+          aria-hidden="true"
+          className="fixed inset-0 z-[80] pointer-events-none overflow-hidden flex"
+          style={{ contain: 'layout style paint' }}
+        >
+          {/* Left Half Cover Sliding Left */}
+          <div
+            className="w-1/2 h-full relative flex items-center justify-end pr-6 border-r"
+            style={{
+              backgroundColor: bookReveal.hex,
+              borderColor: `${bookReveal.foilColor}55`,
+              backgroundImage:
+                'radial-gradient(circle at 25% 30%, rgba(255,255,255,0.12) 0%, transparent 65%), linear-gradient(90deg, rgba(0,0,0,0.32) 0%, transparent 18%, rgba(0,0,0,0.22) 100%)',
+              transform: bookReveal.phase === 'open' ? 'translate3d(-104%, 0, 0)' : 'translate3d(0, 0, 0)',
+              opacity: bookReveal.phase === 'open' ? 0 : 1,
+              transition:
+                bookReveal.phase === 'open'
+                  ? 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out 180ms'
+                  : 'none',
+              willChange: 'transform, opacity',
+              backfaceVisibility: 'hidden'
+            }}
+          >
             <div
-              className="w-1/2 h-full relative animate-split-cover-right flex items-center justify-start pl-6 border-l"
-              style={{
-                backgroundColor: bookReveal.hex,
-                borderColor: `${bookReveal.foilColor}55`,
-                backgroundImage:
-                  'radial-gradient(circle at 75% 30%, rgba(255,255,255,0.12) 0%, transparent 65%), linear-gradient(270deg, rgba(0,0,0,0.28) 0%, transparent 18%, rgba(0,0,0,0.2) 100%)'
-              }}
+              className="w-4 h-full absolute left-0 top-0 bottom-0"
+              style={{ backgroundColor: bookReveal.spineHex }}
+            />
+            <div
+              className="p-6 rounded-l-2xl border-y border-l max-w-xs text-right"
+              style={{ borderColor: `${bookReveal.foilColor}44` }}
             >
-              <div
-                className="p-6 rounded-r-2xl border-y border-r max-w-xs text-left"
-                style={{ borderColor: `${bookReveal.foilColor}44` }}
-              >
+              {bookReveal.code && (
                 <div
-                  className="text-xs font-mono font-bold uppercase tracking-widest mb-1"
+                  className="text-xs font-mono font-black tracking-widest uppercase mb-1"
                   style={{ color: bookReveal.foilColor }}
                 >
-                  Opening Volume
+                  {bookReveal.code}
                 </div>
-                <div className="text-sm font-mono text-white/80">
-                  Index &amp; Chapter Spread
-                </div>
+              )}
+              <div className="text-xl sm:text-2xl font-display font-bold text-[#FAFAFA] line-clamp-2">
+                {bookReveal.name}
               </div>
             </div>
-
-            {/* Soft Center Spine Crease Shadow */}
-            <div
-              className="fixed top-0 bottom-0 left-1/2 w-10 animate-split-spine pointer-events-none"
-              style={{
-                background:
-                  'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.5) 50%, transparent 100%)'
-              }}
-            />
           </div>
-        )}
 
-      </main>
+          {/* Right Half Cover Sliding Right */}
+          <div
+            className="w-1/2 h-full relative flex items-center justify-start pl-6 border-l"
+            onTransitionEnd={(e) => {
+              if (e.target === e.currentTarget && e.propertyName === 'transform') {
+                finishBookReveal(bookReveal.key);
+              }
+            }}
+            style={{
+              backgroundColor: bookReveal.hex,
+              borderColor: `${bookReveal.foilColor}55`,
+              backgroundImage:
+                'radial-gradient(circle at 75% 30%, rgba(255,255,255,0.12) 0%, transparent 65%), linear-gradient(270deg, rgba(0,0,0,0.28) 0%, transparent 18%, rgba(0,0,0,0.2) 100%)',
+              transform: bookReveal.phase === 'open' ? 'translate3d(104%, 0, 0)' : 'translate3d(0, 0, 0)',
+              opacity: bookReveal.phase === 'open' ? 0 : 1,
+              transition:
+                bookReveal.phase === 'open'
+                  ? 'transform 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease-out 180ms'
+                  : 'none',
+              willChange: 'transform, opacity',
+              backfaceVisibility: 'hidden'
+            }}
+          >
+            <div
+              className="p-6 rounded-r-2xl border-y border-r max-w-xs text-left"
+              style={{ borderColor: `${bookReveal.foilColor}44` }}
+            >
+              <div
+                className="text-xs font-mono font-bold uppercase tracking-widest mb-1"
+                style={{ color: bookReveal.foilColor }}
+              >
+                Opening Volume
+              </div>
+              <div className="text-sm font-mono text-white/80">
+                Index &amp; Chapter Spread
+              </div>
+            </div>
+          </div>
+
+          {/* Soft Center Spine Crease Shadow */}
+          <div
+            className="fixed top-0 bottom-0 left-1/2 w-10 pointer-events-none"
+            style={{
+              background:
+                'linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.5) 50%, transparent 100%)',
+              transform: 'translate3d(-50%, 0, 0)',
+              opacity: bookReveal.phase === 'open' ? 0 : 0.75,
+              transition: bookReveal.phase === 'open' ? 'opacity 240ms cubic-bezier(0.22, 1, 0.36, 1)' : 'none',
+              willChange: 'opacity'
+            }}
+          />
+        </div>
+      )}
 
       {/* Mobile Bottom Navigation (Persistent on mobile screens with Liquid Glass Dock) */}
       <MobileBottomNav

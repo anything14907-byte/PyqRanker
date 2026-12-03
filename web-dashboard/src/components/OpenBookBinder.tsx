@@ -153,16 +153,18 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
 
   const units = useMemo(() => sortUnitsByNumber(subject.units || []), [subject.units]);
 
-  // Active Chapter Selection ('all' or specific unitId)
+  // Active Chapter Selection ('all' or specific unitId) — matches initialUnitId immediately with zero mount flicker
   const [activeUnitId, setActiveUnitId] = useState<string>(() => {
-    if (initialUnitId && initialUnitId !== 'all') {
+    if (initialUnitId === 'all') return 'all';
+    if (initialUnitId) {
       const found = units.find(u => u.id === initialUnitId);
       if (found) return found.id;
     }
     return units[0]?.id || 'all';
   });
+  const [hasTurnedUnit, setHasTurnedUnit] = useState<boolean>(false);
 
-  // Sync initialUnitId if changed from URL hash or parent
+  // Sync initialUnitId only if parent changes initialUnitId externally after mount
   useEffect(() => {
     if (initialUnitId && initialUnitId !== 'all') {
       const found = units.find(u => u.id === initialUnitId);
@@ -175,6 +177,9 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   }, [initialUnitId, units]);
 
   const handleSelectUnit = (unitId: string) => {
+    if (unitId !== activeUnitId) {
+      setHasTurnedUnit(true);
+    }
     setActiveUnitId(unitId);
     onSelectUnit?.(unitId);
   };
@@ -985,7 +990,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
   const pageBorder = isLight ? '#D8D0BE' : '#2E2D29';
 
   return (
-    <div className="w-full flex flex-col gap-4 animate-fade-in select-none">
+    <div className="w-full flex flex-col gap-4 select-none">
       
       {/* Top Controls: Close Book, Chapter Jump Pills & Focus Crunch Mode */}
       <div className="w-full flex flex-wrap items-center justify-between gap-3 px-1 sm:px-2">
@@ -1850,7 +1855,7 @@ export const OpenBookBinder: React.FC<OpenBookBinderProps> = ({
               borderColor: pageBorder
             }}
           >
-            <div key={activeUnitId} className="space-y-10 animate-page-turn">
+            <div key={activeUnitId} className={`space-y-10 ${hasTurnedUnit ? 'animate-page-turn' : ''}`}>
               {/* Running Header */}
               <div className="flex items-center justify-between text-[10px] font-mono font-bold tracking-widest uppercase opacity-60 border-b pb-2" style={{ borderColor: pageBorder }}>
                 <span>{subject.name}</span>
