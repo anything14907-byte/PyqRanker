@@ -2627,7 +2627,7 @@ export const storageService = {
                 topicMap.set(incomingTopic.id, incomingTopic);
               }
             });
-            this.saveTopics(Array.from(topicMap.values()), examId);
+            this.saveTopics(Array.from(topicMap.values()), examId, true);
           }
 
           // Merge Questions
@@ -2745,7 +2745,7 @@ export const storageService = {
         this.saveSubjects(data.subjects);
       }
       if (Array.isArray(data.topics) && !data.exams) {
-        this.saveTopics(data.topics);
+        this.saveTopics(data.topics, undefined, true);
       }
       if (Array.isArray(data.questions) && !data.exams) {
         this.saveQuestions(data.questions);
@@ -2877,7 +2877,7 @@ export const storageService = {
         this.saveSubjects(data.subjects);
       }
       if (Array.isArray(data.topics)) {
-        this.saveTopics(data.topics);
+        this.saveTopics(data.topics, undefined, true);
       }
       if (Array.isArray(data.questions)) {
         this.saveQuestions(data.questions);

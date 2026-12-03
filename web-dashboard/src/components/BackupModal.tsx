@@ -67,7 +67,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
   };
 
-  const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileSelect = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
@@ -80,31 +80,28 @@ export const BackupModal: React.FC<BackupModalProps> = ({
     }
 
     setIsImporting(true);
-    const reader = new FileReader();
-    reader.onload = async (event) => {
-      const content = event.target?.result as string;
+    try {
+      const content = await file.text();
       if (!content) {
-        setIsImporting(false);
+        onShowToast('Selected backup file was empty.', 'error');
         return;
       }
 
-      try {
-        const result = await indexedDbService.importCompleteBackup(content);
-        if (result.success) {
-          onDataReloaded();
-          onShowToast(result.message, 'success');
-          onClose();
-        } else {
-          onShowToast(result.message, 'error');
-        }
-      } catch (err: any) {
-        onShowToast(`Import failed: ${err.message}`, 'error');
-      } finally {
-        setIsImporting(false);
+      const result = await indexedDbService.importCompleteBackup(content);
+      if (result.success) {
+        onDataReloaded();
+        indexedDbService.getStorageUsage().then(setStorageInfo).catch(() => {});
+        onShowToast(result.message, 'success');
+        onClose();
+      } else {
+        onShowToast(result.message, 'error');
       }
-    };
-    reader.readAsText(file);
-    if (fileInputRef.current) fileInputRef.current.value = '';
+    } catch (err: any) {
+      onShowToast(`Import failed: ${err?.message || 'Unable to read file'}`, 'error');
+    } finally {
+      setIsImporting(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
   };
 
   return (
@@ -188,7 +185,7 @@ export const BackupModal: React.FC<BackupModalProps> = ({
           <input
             ref={fileInputRef}
             type="file"
-            accept="application/json"
+            accept=".json,application/json"
             onChange={handleFileSelect}
             className="hidden"
           />

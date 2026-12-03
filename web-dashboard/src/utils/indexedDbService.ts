@@ -1,4 +1,4 @@
-import { SubjectMeta, SubjectFile, FileCategory, SubjectNote, VideoResource, HubBackupData, UnitImageResource, DiagramOcclusionMask } from '../types';
+import { SubjectMeta, SubjectFile, FileCategory, SubjectNote, VideoResource, HubBackupData, UnitImageResource, DiagramOcclusionMask, PdfResource, ExamSession } from '../types';
 import { storageService, DEFAULT_SUBJECTS } from './storageService';
 
 const DB_NAME = 'PyqRankerHubDB';
@@ -728,8 +728,20 @@ export const indexedDbService = {
   // STORAGE USAGE ESTIMATOR
   // ==========================================
   async getStorageUsage(): Promise<{ totalBytes: number; formatted: string; fileCount: number }> {
-    const files = await this.getFiles();
+    const [files, pdfBlobs, unitImages] = await Promise.all([
+      this.getFiles(),
+      this.getAllPdfBlobs(),
+      this.getUnitImages()
+    ]);
     let totalBytes = files.reduce((sum, f) => sum + (f.size || 0), 0);
+    for (const b of pdfBlobs) {
+      if (b?.arrayBuffer?.byteLength) totalBytes += b.arrayBuffer.byteLength;
+      else if (b?.blob?.size) totalBytes += b.blob.size;
+      else if (typeof b?.dataUrl === 'string') totalBytes += Math.floor((b.dataUrl.length * 3) / 4);
+    }
+    for (const img of unitImages) {
+      if (typeof img?.dataUrl === 'string') totalBytes += Math.floor((img.dataUrl.length * 3) / 4);
+    }
 
     // If browser navigator.storage.estimate is available, also compare
     if (typeof navigator !== 'undefined' && navigator.storage && navigator.storage.estimate) {
@@ -755,7 +767,7 @@ export const indexedDbService = {
     return {
       totalBytes,
       formatted,
-      fileCount: files.length
+      fileCount: files.length + pdfBlobs.length + unitImages.length
     };
   },
 
@@ -767,63 +779,116 @@ export const indexedDbService = {
     const examSessions = storageService.getExamSessions();
     const subjectSortMode = (localStorage.getItem('pyq_subject_sort_mode') as 'date' | 'custom') || 'date';
 
+    // Collect IndexedDB stores first so PDF binary records can be deduplicated from localStorage metadata
+    const db = await openDB();
+    const readStoreAll = <T,>(storeName: string): Promise<T[]> =>
+      new Promise((resolve) => {
+        if (!db.objectStoreNames.contains(storeName)) return resolve([]);
+        const tx = db.transaction(storeName, 'readonly');
+        const req = tx.objectStore(storeName).getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+
+    const [files, notes, rawPdfBlobs, unitImages] = await Promise.all([
+      readStoreAll<SubjectFile>('files'),
+      readStoreAll<SubjectNote>('notes'),
+      this.getAllPdfBlobs(),
+      readStoreAll<UnitImageResource>('StudyOS_Unit_Images')
+    ]);
+
+    const bufferToDataUrl = (buffer: ArrayBuffer): string => {
+      const bytes = new Uint8Array(buffer);
+      let binary = '';
+      const chunkSize = 0x8000;
+      for (let i = 0; i < bytes.length; i += chunkSize) {
+        const sub = bytes.subarray(i, Math.min(i + chunkSize, bytes.length));
+        binary += String.fromCharCode.apply(null, Array.from(sub));
+      }
+      return `data:application/pdf;base64,${btoa(binary)}`;
+    };
+
+    const serializablePdfBlobMap = new Map<string, { id: string; dataUrl?: string; fileName?: string; extractedText?: string; updatedAt?: number }>();
+    for (const rec of rawPdfBlobs) {
+      if (!rec?.id) continue;
+      let resolvedDataUrl = typeof rec.dataUrl === 'string' && rec.dataUrl.startsWith('data:') ? rec.dataUrl : undefined;
+      if (!resolvedDataUrl && rec.arrayBuffer instanceof ArrayBuffer) {
+        resolvedDataUrl = bufferToDataUrl(rec.arrayBuffer);
+      } else if (!resolvedDataUrl && rec.blob instanceof Blob) {
+        try {
+          const buf = await rec.blob.arrayBuffer();
+          resolvedDataUrl = bufferToDataUrl(buf);
+        } catch {}
+      }
+      serializablePdfBlobMap.set(rec.id, {
+        id: rec.id,
+        dataUrl: resolvedDataUrl,
+        fileName: rec.fileName,
+        extractedText: rec.extractedText,
+        updatedAt: rec.updatedAt || Date.now()
+      });
+    }
+
     // Collect full study data for all exam sessions
     const examData: Record<string, any> = {};
     for (const session of examSessions) {
+      const sessionPdfs = storageService.getPdfs(session.id).map((pdf) => {
+        if (pdf.dataUrl && pdf.dataUrl.startsWith('data:') && !serializablePdfBlobMap.has(pdf.id)) {
+          serializablePdfBlobMap.set(pdf.id, {
+            id: pdf.id,
+            dataUrl: pdf.dataUrl,
+            fileName: pdf.fileName,
+            extractedText: pdf.extractedText,
+            updatedAt: Date.now()
+          });
+        }
+        // Keep pdf metadata lightweight while preserving dataUrl when binary isn't in IndexedDB
+        if (serializablePdfBlobMap.has(pdf.id) && serializablePdfBlobMap.get(pdf.id)?.dataUrl) {
+          const { dataUrl: _omit, ...rest } = pdf;
+          return { ...rest, hasBinary: true };
+        }
+        return pdf;
+      });
+
       examData[session.id] = {
         subjects: storageService.getSubjects(session.id),
         topics: storageService.getTopics(undefined, session.id),
         questions: storageService.getQuestions(session.id),
         tasks: storageService.getTasks(session.id),
         videos: storageService.getVideos(session.id),
-        pdfs: storageService.getPdfs(session.id),
+        pdfs: sessionPdfs,
         pomodoroLogs: storageService.getPomodoroLogs(session.id),
         flashcards: storageService.getFlashcards(undefined, session.id)
       };
     }
 
-    // Collect all IndexedDB files and notes
-    const db = await openDB();
-    const files: SubjectFile[] = await new Promise((resolve) => {
-      const tx = db.transaction('files', 'readonly');
-      const store = tx.objectStore('files');
-      const req = store.getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => resolve([]);
-    });
-
-    const notes: SubjectNote[] = await new Promise((resolve) => {
-      const tx = db.transaction('notes', 'readonly');
-      const store = tx.objectStore('notes');
-      const req = store.getAll();
-      req.onsuccess = () => resolve(req.result || []);
-      req.onerror = () => resolve([]);
-    });
-
+    const pdfBlobs = Array.from(serializablePdfBlobMap.values());
     const storageUsage = await this.getStorageUsage();
 
     const backupPayload = {
-      version: '3.2.0-complete',
+      version: '3.3.0-complete',
       exportedAt: new Date().toISOString(),
       activeExamId,
       examSessions,
       subjectSortMode,
       // Root fields for active exam for backwards compatibility
-      subjects: examData[activeExamId]?.subjects || storageService.getSubjects(activeExamId),
-      topics: examData[activeExamId]?.topics || storageService.getTopics(undefined, activeExamId),
-      questions: examData[activeExamId]?.questions || storageService.getQuestions(activeExamId),
-      tasks: examData[activeExamId]?.tasks || storageService.getTasks(activeExamId),
-      videos: examData[activeExamId]?.videos || storageService.getVideos(activeExamId),
-      pdfs: examData[activeExamId]?.pdfs || storageService.getPdfs(activeExamId),
-      pomodoroLogs: examData[activeExamId]?.pomodoroLogs || storageService.getPomodoroLogs(activeExamId),
-      flashcards: examData[activeExamId]?.flashcards || storageService.getFlashcards(undefined, activeExamId),
+      subjects: examData[activeExamId]?.subjects || [],
+      topics: examData[activeExamId]?.topics || [],
+      questions: examData[activeExamId]?.questions || [],
+      tasks: examData[activeExamId]?.tasks || [],
+      videos: examData[activeExamId]?.videos || [],
+      pdfs: examData[activeExamId]?.pdfs || [],
+      pomodoroLogs: examData[activeExamId]?.pomodoroLogs || [],
+      flashcards: examData[activeExamId]?.flashcards || [],
       videoPositions: storageService.getVideoPlaybackPositions(),
       vaultActiveVideoId: storageService.getVaultActiveVideoId(),
       // All exam data
       examData,
-      // Binary files and notes
+      // IndexedDB files, notes, PDF binaries, and chapter diagrams
       files,
       notes,
+      pdfBlobs,
+      unitImages,
       storageBytes: storageUsage.totalBytes
     };
 
@@ -836,29 +901,145 @@ export const indexedDbService = {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 
     return jsonStr;
   },
 
   async importCompleteBackup(jsonContent: string): Promise<{ success: boolean; message: string }> {
     try {
-      const parsed = JSON.parse(jsonContent);
+      const parsedRaw = typeof jsonContent === 'string' ? JSON.parse(jsonContent) : jsonContent;
 
-      if (!parsed || typeof parsed !== 'object') {
+      if (!parsedRaw || typeof parsedRaw !== 'object') {
         return {
           success: false,
           message: 'Invalid backup file format. Expected a valid JSON object.'
         };
       }
 
-      // 1. Restore Exam Sessions & Active Exam if present
+      // Support all export wrappers: 3.x-complete (examData), 4.0 (masterState), or direct exams map
+      const parsed = parsedRaw.masterState && typeof parsedRaw.masterState === 'object'
+        ? { ...parsedRaw, ...parsedRaw.masterState }
+        : parsedRaw;
+
+      const rawExamMap: Record<string, any> | null =
+        (parsed.examData && typeof parsed.examData === 'object' && parsed.examData) ||
+        (parsed.exams && typeof parsed.exams === 'object' && parsed.exams) ||
+        null;
+
+      // 1. Collect all PDF binaries before writing localStorage so large dataUrls stay in IndexedDB only
+      const dataUrlToArrayBuffer = (dataUrl: string): ArrayBuffer | undefined => {
+        try {
+          const commaIdx = dataUrl.indexOf(',');
+          if (commaIdx === -1) return undefined;
+          const base64 = dataUrl.slice(commaIdx + 1);
+          const binary = atob(base64);
+          const bytes = new Uint8Array(binary.length);
+          for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+          }
+          return bytes.buffer;
+        } catch {
+          return undefined;
+        }
+      };
+
+      const restoredBlobMap = new Map<string, { id: string; blob?: Blob; arrayBuffer?: ArrayBuffer; dataUrl?: string; fileName?: string; extractedText?: string; updatedAt: number }>();
+      if (Array.isArray(parsedRaw.pdfBlobs)) {
+        for (const rec of parsedRaw.pdfBlobs) {
+          if (!rec?.id) continue;
+          const arrayBuffer = typeof rec.dataUrl === 'string' ? dataUrlToArrayBuffer(rec.dataUrl) : undefined;
+          const blob = arrayBuffer ? new Blob([arrayBuffer], { type: 'application/pdf' }) : undefined;
+          restoredBlobMap.set(rec.id, {
+            id: rec.id,
+            blob,
+            arrayBuffer,
+            dataUrl: typeof rec.dataUrl === 'string' ? rec.dataUrl : undefined,
+            fileName: rec.fileName,
+            extractedText: rec.extractedText,
+            updatedAt: rec.updatedAt || Date.now()
+          });
+        }
+      }
+
+      const sanitizePdfsForLocalStorage = (pdfList: any[]): PdfResource[] => {
+        if (!Array.isArray(pdfList)) return [];
+        return pdfList.map((pdf) => {
+          if (!pdf || typeof pdf !== 'object') return pdf;
+          if (typeof pdf.dataUrl === 'string' && pdf.dataUrl.startsWith('data:')) {
+            if (!restoredBlobMap.has(pdf.id)) {
+              const arrayBuffer = dataUrlToArrayBuffer(pdf.dataUrl);
+              const blob = arrayBuffer ? new Blob([arrayBuffer], { type: 'application/pdf' }) : undefined;
+              restoredBlobMap.set(pdf.id, {
+                id: pdf.id,
+                blob,
+                arrayBuffer,
+                dataUrl: pdf.dataUrl,
+                fileName: pdf.fileName,
+                extractedText: pdf.extractedText,
+                updatedAt: Date.now()
+              });
+            }
+            const { dataUrl: _omit, ...rest } = pdf;
+            return { ...rest, hasBinary: true };
+          }
+          return pdf;
+        });
+      };
+
+      // 2. Wipe stale localStorage exam keys & legacy fallback keys so older device data can NEVER override fresh data
+      const legacyKeysToClear = new Set<string>([
+        'pyq_hud_subjects_v2', 'pyq_subjects', 'exam_hub_subjects',
+        'pyq_hud_questions_v2', 'pyq_questions',
+        'pyq_hud_tasks_v2', 'pyq_tasks',
+        'pyq_hud_videos_v2', 'pyq_hud_pdfs_v2',
+        'pyq_topics', 'studyos_topics', 'pyq_hud_topics_v2', 'exam_hub_topics',
+        'pyq_hud_topics', 'studyos_v1_topics', 'studyos_v2_topics', 'studyos_topics_v1',
+        'pyq_flashcards', 'exam_hub_flashcards', 'studyos_flashcards',
+        'pyq_pomodoro_logs', 'exam_hub_pomodoro_logs'
+      ]);
+      const keysToRemove: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        if (
+          k.startsWith('exam_hub_v3_') ||
+          k.startsWith('pyq_unit_isolation_v3_') ||
+          legacyKeysToClear.has(k)
+        ) {
+          keysToRemove.push(k);
+        }
+      }
+      keysToRemove.forEach((k) => {
+        try {
+          localStorage.removeItem(k);
+        } catch {}
+      });
+
+      // 3. Restore Exam Sessions & Active Exam
+      let restoredSessions: ExamSession[] = [];
       if (Array.isArray(parsed.examSessions) && parsed.examSessions.length > 0) {
-        storageService.saveExamSessions(parsed.examSessions);
+        restoredSessions = parsed.examSessions;
+      } else if (rawExamMap && Object.keys(rawExamMap).length > 0) {
+        restoredSessions = Object.keys(rawExamMap).map((id, idx) => ({
+          id,
+          name: id === 'mid-sem' ? 'Mid Sem' : id === 'end-sem' ? 'End Sem' : id,
+          isDefault: idx === 0,
+          createdAt: Date.now() + idx
+        }));
       }
-      if (parsed.activeExamId && typeof parsed.activeExamId === 'string') {
-        storageService.setActiveExam(parsed.activeExamId);
+      if (restoredSessions.length > 0) {
+        storageService.saveExamSessions(restoredSessions);
       }
+
+      const candidateActiveExam = typeof parsed.activeExamId === 'string' && parsed.activeExamId.trim()
+        ? parsed.activeExamId.trim()
+        : (restoredSessions[0]?.id || 'mid-sem');
+      const activeExam = restoredSessions.length > 0 && !restoredSessions.some(s => s.id === candidateActiveExam)
+        ? restoredSessions[0].id
+        : candidateActiveExam;
+      storageService.setActiveExam(activeExam);
+
       if (parsed.subjectSortMode) {
         localStorage.setItem('pyq_subject_sort_mode', parsed.subjectSortMode);
       }
@@ -869,65 +1050,90 @@ export const indexedDbService = {
         storageService.setVaultActiveVideoId(parsed.vaultActiveVideoId);
       }
 
-      const activeExam = parsed.activeExamId || storageService.getActiveExam() || 'mid-sem';
-
-      // 2. Restore full multi-exam study data
-      if (parsed.examData && typeof parsed.examData === 'object') {
-        for (const [examId, data] of Object.entries(parsed.examData as Record<string, any>)) {
-          if (data && typeof data === 'object') {
-            if (Array.isArray(data.subjects)) storageService.saveSubjects(data.subjects, examId);
-            if (Array.isArray(data.topics)) storageService.saveTopics(data.topics, examId);
-            if (Array.isArray(data.questions)) storageService.saveQuestions(data.questions, examId);
-            if (Array.isArray(data.tasks)) storageService.saveTasks(data.tasks, examId);
-            if (Array.isArray(data.videos)) storageService.saveVideos(data.videos, examId);
-            if (Array.isArray(data.pdfs)) storageService.savePdfs(data.pdfs, examId);
-            if (Array.isArray(data.pomodoroLogs)) storageService.savePomodoroLogs(data.pomodoroLogs, examId);
-            if (Array.isArray(data.flashcards)) storageService.saveFlashcards(data.flashcards, examId);
-          }
+      // 4. Restore full per-exam study data (passing allowEmpty=true so cleared/empty exams stay empty instead of reverting)
+      if (rawExamMap) {
+        for (const [examId, data] of Object.entries(rawExamMap)) {
+          if (!data || typeof data !== 'object') continue;
+          storageService.saveSubjects(Array.isArray(data.subjects) ? data.subjects : [], examId);
+          storageService.saveTopics(Array.isArray(data.topics) ? data.topics : [], examId, true);
+          storageService.saveQuestions(Array.isArray(data.questions) ? data.questions : [], examId);
+          storageService.saveTasks(Array.isArray(data.tasks) ? data.tasks : [], examId);
+          storageService.saveVideos(Array.isArray(data.videos) ? data.videos : [], examId);
+          storageService.savePdfs(sanitizePdfsForLocalStorage(data.pdfs || []), examId);
+          storageService.savePomodoroLogs(Array.isArray(data.pomodoroLogs) ? data.pomodoroLogs : [], examId);
+          storageService.saveFlashcards(Array.isArray(data.flashcards) ? data.flashcards : [], examId);
+          localStorage.setItem(`pyq_unit_isolation_v3_${examId}`, 'true');
         }
       } else {
-        // Fallback for legacy backups
-        if (Array.isArray(parsed.subjects)) storageService.saveSubjects(parsed.subjects, activeExam);
-        if (Array.isArray(parsed.topics)) storageService.saveTopics(parsed.topics, activeExam);
-        if (Array.isArray(parsed.questions)) storageService.saveQuestions(parsed.questions, activeExam);
-        if (Array.isArray(parsed.tasks)) storageService.saveTasks(parsed.tasks, activeExam);
-        if (Array.isArray(parsed.videos)) storageService.saveVideos(parsed.videos, activeExam);
-        if (Array.isArray(parsed.pdfs)) storageService.savePdfs(parsed.pdfs, activeExam);
-        if (Array.isArray(parsed.pomodoroLogs)) storageService.savePomodoroLogs(parsed.pomodoroLogs, activeExam);
-        if (Array.isArray(parsed.flashcards)) storageService.saveFlashcards(parsed.flashcards, activeExam);
+        storageService.saveSubjects(Array.isArray(parsed.subjects) ? parsed.subjects : [], activeExam);
+        storageService.saveTopics(Array.isArray(parsed.topics) ? parsed.topics : [], activeExam, true);
+        storageService.saveQuestions(Array.isArray(parsed.questions) ? parsed.questions : [], activeExam);
+        storageService.saveTasks(Array.isArray(parsed.tasks) ? parsed.tasks : [], activeExam);
+        storageService.saveVideos(Array.isArray(parsed.videos) ? parsed.videos : [], activeExam);
+        storageService.savePdfs(sanitizePdfsForLocalStorage(parsed.pdfs || []), activeExam);
+        storageService.savePomodoroLogs(Array.isArray(parsed.pomodoroLogs) ? parsed.pomodoroLogs : [], activeExam);
+        storageService.saveFlashcards(Array.isArray(parsed.flashcards) ? parsed.flashcards : [], activeExam);
+        localStorage.setItem(`pyq_unit_isolation_v3_${activeExam}`, 'true');
       }
 
-      // 3. Restore IndexedDB stores (files, notes, subjects, videos)
+      // Reset navigation keys cleanly to match restored active exam
+      const restoredActiveSubjects = storageService.getSubjects(activeExam);
+      const preferredSubId = typeof parsed.activeSubjectId === 'string' && restoredActiveSubjects.some(s => s.id === parsed.activeSubjectId)
+        ? parsed.activeSubjectId
+        : (restoredActiveSubjects[0]?.id || '');
+      if (preferredSubId) {
+        localStorage.setItem('exam_hub_v3_active_subject', preferredSubId);
+      } else {
+        localStorage.removeItem('exam_hub_v3_active_subject');
+      }
+      localStorage.setItem('exam_hub_v3_active_unit', 'all');
+      localStorage.setItem('exam_hub_v3_current_view', 'today');
+
+      // 5. Restore ALL IndexedDB stores (subjects, files, notes, videos, PDF binaries, and Unit Images)
       const db = await openDB();
+      const txStores = ['subjects', 'files', 'notes', 'videos', 'StudyOS_PDF_Blobs', 'StudyOS_Unit_Images'];
+      if (db.objectStoreNames.contains('PyqRanker_PDF_Files')) {
+        txStores.push('PyqRanker_PDF_Files');
+      }
+
       await new Promise<void>((resolve, reject) => {
-        const tx = db.transaction(['subjects', 'files', 'notes', 'videos'], 'readwrite');
+        const tx = db.transaction(txStores, 'readwrite');
 
-        tx.objectStore('subjects').clear();
-        tx.objectStore('files').clear();
-        tx.objectStore('notes').clear();
-        tx.objectStore('videos').clear();
+        txStores.forEach((storeName) => tx.objectStore(storeName).clear());
 
-        // Restore active subjects into IndexedDB cache
-        const currentSubjects = storageService.getSubjects(activeExam);
         const subjectStore = tx.objectStore('subjects');
-        currentSubjects.forEach(s => subjectStore.put(s));
+        restoredActiveSubjects.forEach((s) => subjectStore.put(s));
 
-        // Restore files
-        if (Array.isArray(parsed.files)) {
+        if (Array.isArray(parsedRaw.files)) {
           const fileStore = tx.objectStore('files');
-          parsed.files.forEach((f: any) => fileStore.put(f));
+          parsedRaw.files.forEach((f: any) => f && fileStore.put(f));
         }
 
-        // Restore notes
-        if (Array.isArray(parsed.notes)) {
+        if (Array.isArray(parsedRaw.notes)) {
           const notesStore = tx.objectStore('notes');
-          parsed.notes.forEach((n: any) => notesStore.put(n));
+          parsedRaw.notes.forEach((n: any) => n && notesStore.put(n));
         }
 
-        // Restore videos
-        if (Array.isArray(parsed.videos)) {
+        const rootVideos = rawExamMap?.[activeExam]?.videos || parsed.videos || [];
+        if (Array.isArray(rootVideos)) {
           const videoStore = tx.objectStore('videos');
-          parsed.videos.forEach((v: any) => videoStore.put(v));
+          rootVideos.forEach((v: any) => v && videoStore.put(v));
+        }
+
+        if (restoredBlobMap.size > 0) {
+          const legacyBlobStore = tx.objectStore('StudyOS_PDF_Blobs');
+          const primaryBlobStore = db.objectStoreNames.contains('PyqRanker_PDF_Files')
+            ? tx.objectStore('PyqRanker_PDF_Files')
+            : null;
+          restoredBlobMap.forEach((rec) => {
+            legacyBlobStore.put(rec);
+            primaryBlobStore?.put(rec);
+          });
+        }
+
+        if (Array.isArray(parsedRaw.unitImages)) {
+          const imgStore = tx.objectStore('StudyOS_Unit_Images');
+          parsedRaw.unitImages.forEach((img: any) => img && imgStore.put(img));
         }
 
         tx.oncomplete = () => resolve();
@@ -936,7 +1142,7 @@ export const indexedDbService = {
 
       return {
         success: true,
-        message: `Successfully restored backup! Restored study data, ${parsed.files?.length || 0} file(s), and notes.`
+        message: `Successfully restored fresh data! (${restoredActiveSubjects.length} subjects, ${restoredBlobMap.size} PDF(s), ${parsedRaw.unitImages?.length || 0} diagram(s))`
       };
     } catch (err: any) {
       return {

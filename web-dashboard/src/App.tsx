@@ -148,6 +148,7 @@ function DashboardContent() {
   const [isAddSubjectOpen, setIsAddSubjectOpen] = useState(false);
   const [editingSubject, setEditingSubject] = useState<SubjectMeta | null>(null);
   const [isBackupModalOpen, setIsBackupModalOpen] = useState(false);
+  const [dataRevision, setDataRevision] = useState<number>(0);
   const [bookReveal, setBookReveal] = useState<{
     key: number;
     name: string;
@@ -286,10 +287,10 @@ function DashboardContent() {
     }).catch(err => console.warn('PDF Sync Notice:', err));
 
     return () => { isMounted = false; };
-  }, [activeExamId, subjects]);
+  }, [activeExamId, subjects, dataRevision]);
 
-  // Reload all data when active exam changes (Requirement 3: Each exam has separate data)
-  const reloadExamData = useCallback((examId: string) => {
+  // Reload all data when active exam changes or fresh backup is imported
+  const reloadExamData = useCallback((examId: string, options?: { ignoreHash?: boolean }) => {
     const subs = storageService.getSubjects(examId);
     setSubjects(subs);
     setQuestions(storageService.getQuestions(examId));
@@ -307,8 +308,12 @@ function DashboardContent() {
         localStorage.removeItem('exam_hub_v3_active_subject');
         return '';
       }
-      const hashParsed = parseHash(typeof window !== 'undefined' ? window.location.hash : '');
-      const candidateId = hashParsed.subjectId || prev || localStorage.getItem('exam_hub_v3_active_subject') || '';
+      const hashParsed = options?.ignoreHash
+        ? {}
+        : parseHash(typeof window !== 'undefined' ? window.location.hash : '');
+      const candidateId = options?.ignoreHash
+        ? (localStorage.getItem('exam_hub_v3_active_subject') || '')
+        : (hashParsed.subjectId || prev || localStorage.getItem('exam_hub_v3_active_subject') || '');
       const found = subs.find(s => s.id === candidateId);
       if (found) {
         localStorage.setItem('exam_hub_v3_active_subject', found.id);
@@ -418,7 +423,11 @@ function DashboardContent() {
         setExamSessions(storageService.getExamSessions());
         const active = storageService.getActiveExam();
         setActiveExamId(active);
-        reloadExamData(active);
+        setActiveUnitId('all');
+        setActivePdfIdForReader(undefined);
+        setCurrentView('today');
+        reloadExamData(active, { ignoreHash: true });
+        setDataRevision(r => r + 1);
         setShowSyncSuccessBanner(true);
         showToast('✨ Study OS data imported & merged successfully!', 'success');
         try {
@@ -442,9 +451,8 @@ function DashboardContent() {
       setExamSessions(storageService.getExamSessions());
       const activeExam = storageService.getActiveExam();
       setActiveExamId(activeExam);
-      reloadExamData(activeExam);
-      const activeSub = localStorage.getItem('exam_hub_v3_active_subject') || '';
-      if (activeSub) setActiveSubjectId(activeSub);
+      reloadExamData(activeExam, { ignoreHash: true });
+      setDataRevision(r => r + 1);
     };
 
     const handleQrSynced = () => {
@@ -938,11 +946,22 @@ function DashboardContent() {
     broadcastLiveState();
   };
 
-  const handleDataReloaded = () => {
+  const handleDataReloaded = useCallback(() => {
+    const nextExamId = storageService.getActiveExam();
     setExamSessions(storageService.getExamSessions());
-    reloadExamData(activeExamId);
+    setActiveExamId(nextExamId);
+    setActiveUnitId('all');
+    setActivePdfIdForReader(undefined);
+    setCurrentView('today');
+    try {
+      if (window.location.hash !== '#/today') {
+        window.history.replaceState(null, '', '#/today');
+      }
+    } catch {}
+    reloadExamData(nextExamId, { ignoreHash: true });
+    setDataRevision(r => r + 1);
     broadcastLiveState();
-  };
+  }, [reloadExamData, broadcastLiveState]);
 
   return (
     <div className="relative min-h-screen w-full bg-[#F5F5F5] dark:bg-[#121212] text-paper-ink dark:text-night-text transition-colors duration-200">
@@ -1033,11 +1052,11 @@ function DashboardContent() {
           />
         )}
 
-        {/* VIEW 2 & 9: OPEN BOOK BINDER (Stable key preserves mounted spread with zero post-reveal flash) */}
+        {/* VIEW 2 & 9: OPEN BOOK BINDER (Stable per-subject + dataRevision key preserves zero post-reveal flash while refreshing on import) */}
         {(currentView === 'syllabus' || currentView === 'workspace') && (
           activeSubject ? (
             <div
-              key={activeSubject.id}
+              key={`${activeSubject.id}-${dataRevision}`}
               style={
                 bookReveal
                   ? {
